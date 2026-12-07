@@ -79,6 +79,12 @@ async function clearCache() {
         <button :disabled="settings.newPerDay >= 3" @click="saveSettings({ newPerDay: settings.newPerDay + 1 })">＋</button>
       </div>
       <div class="stepper">
+        <span>新诗读</span>
+        <button :disabled="settings.newTimes <= 1" @click="saveSettings({ newTimes: settings.newTimes - 1 })">−</button>
+        <b>{{ settings.newTimes }} 遍</b>
+        <button :disabled="settings.newTimes >= 5" @click="saveSettings({ newTimes: settings.newTimes + 1 })">＋</button>
+      </div>
+      <div class="stepper">
         <span>最多复习</span>
         <button :disabled="settings.reviewCap <= 1" @click="saveSettings({ reviewCap: settings.reviewCap - 1 })">−</button>
         <b>{{ settings.reviewCap }} 首</b>

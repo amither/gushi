@@ -8,7 +8,7 @@ import { dateKey, markCheckin, streak } from './streak.js'
 const ids = poems.map((p) => p.id)
 export const progress = reactive({ state: newState(), checkins: {}, loaded: false })
 
-const opts = () => ({ newPerDay: settings.newPerDay, reviewCap: settings.reviewCap })
+const opts = () => ({ newTimes: settings.newTimes, newPerDay: settings.newPerDay, reviewCap: settings.reviewCap })
 export const plan = computed(() => todayPlan(progress.state, ids, opts()))
 export const done = computed(() => dayDone(progress.state, plan.value))
 export const stats = computed(() => summary(progress.state, ids.length))

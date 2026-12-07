@@ -18,6 +18,11 @@ describe('todayPlan', () => {
     expect(p.tasks).toEqual([{ id: 'p1', type: 'new', times: 3 }])
   })
 
+  it('honours newTimes', () => {
+    expect(todayPlan(newState(), ids, { ...opts, newTimes: 5 }).tasks[0].times).toBe(5)
+    expect(todayPlan(newState(), ids, { ...opts, newTimes: 1 }).tasks[0].times).toBe(1)
+  })
+
   it('honours newPerDay', () => {
     expect(todayPlan(newState(), ids, { ...opts, newPerDay: 2 }).tasks.map((t) => t.id)).toEqual(['p1', 'p2'])
   })

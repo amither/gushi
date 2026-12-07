@@ -14,7 +14,7 @@ export function newState() {
   return { day: 1, nextNew: 0, cards: {}, intro: {}, reads: {} }
 }
 
-export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4 } = {}) {
+export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4, newTimes = NEW_TIMES } = {}) {
   if (state.day % WEEK_LEN === 0) {
     const from = state.day - (WEEK_LEN - 1)
     const week = Object.entries(state.intro)
@@ -23,7 +23,7 @@ export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4 } = {}) {
       .map(([id]) => ({ id, type: 'week', times: 1 }))
     return { kind: 'week', tasks: week }
   }
-  const fresh = ids.slice(state.nextNew, state.nextNew + newPerDay).map((id) => ({ id, type: 'new', times: NEW_TIMES }))
+  const fresh = ids.slice(state.nextNew, state.nextNew + newPerDay).map((id) => ({ id, type: 'new', times: newTimes }))
   const review = Object.entries(state.cards)
     .filter(([, c]) => c.due !== null && c.due <= state.day)
     .sort((a, b) => a[1].due - b[1].due || ids.indexOf(a[0]) - ids.indexOf(b[0]))

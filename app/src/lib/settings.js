@@ -8,6 +8,7 @@ export const DEFAULTS = {
   rate: 0, // 0 slow, 1 normal
   pinyin: true,
   autoScore: true, // score each recording when there is a key
+  newTimes: 3, // times a new poem is read the first day
   newPerDay: 1, // new poems a day
   reviewCap: 4, // most old poems reviewed a day
 }
