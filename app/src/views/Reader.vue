@@ -27,6 +27,7 @@ const active = ref(-2) // -2 idle, -1 heading, >= 0 line index
 const playing = computed(() => active.value !== -2)
 const notice = ref('')
 const cheer = ref('')
+const showGloss = ref(false)
 const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
 
 const recording = ref(null) // handle from startRecording
@@ -111,6 +112,7 @@ watch(() => props.id, () => {
   stopAll()
   notice.value = ''
   cheer.value = ''
+  showGloss.value = false
   scoring.value = null
   if (poem.value) speaker.warm(poem.value)
 })
@@ -146,6 +148,8 @@ onBeforeUnmount(() => {
                     :active="active === i" :marks="marks[i]" @click="hearLine(i)" />
       </div>
       <p class="hint muted">点一句，可以单独再听一遍</p>
+      <button class="gloss-btn" @click="showGloss = !showGloss">{{ showGloss ? '收起' : '💡 这首诗在说什么？' }}</button>
+      <p v-if="showGloss" class="gloss">{{ poem.gloss }}</p>
     </div>
 
     <div class="actions">
@@ -190,6 +194,8 @@ onBeforeUnmount(() => {
 .title { margin: 0; text-align: center; font-size: 40px; padding: 4px 16px; border-radius: 16px; transition: background .2s; }
 .title.active { background: var(--accent-soft); }
 .who { text-align: center; color: var(--muted); font-size: 24px; margin: 4px 0 20px; min-height: 1em; }
+.gloss-btn { display: block; margin: 12px auto 0; min-height: 52px; font-size: 20px; }
+.gloss { font-size: 24px; line-height: 1.7; margin: 12px 8px 0; padding: 16px; background: var(--accent-soft); border-radius: 16px; }
 .hint { text-align: center; margin: 16px 0 0; }
 .actions { display: flex; gap: 16px; margin-top: 24px; }
 .actions button { flex: 1; }

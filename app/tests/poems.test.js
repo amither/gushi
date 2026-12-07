@@ -15,6 +15,10 @@ describe('poems.json', () => {
     }
   })
 
+  it('explains every poem in a sentence or two', () => {
+    for (const p of poems) expect(p.gloss.length, p.title).toBeGreaterThan(10)
+  })
+
   it('numbers poems 1..169 in book order', () => {
     expect(poems.map((p) => p.no)).toEqual(Array.from({ length: 169 }, (_, i) => i + 1))
     const pages = poems.map((p) => p.page)

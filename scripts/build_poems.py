@@ -39,6 +39,15 @@ def parse(path, grade):
     return poems
 
 
+def read_gloss():
+    gloss = {}
+    for raw in (SRC / 'gloss.txt').read_text(encoding='utf-8').splitlines():
+        if raw.strip():
+            title, text = raw.split('|', 1)
+            gloss[title.strip()] = text.strip()
+    return gloss
+
+
 def build():
     poems = []
     for i, grade in enumerate(GRADES, 1):
@@ -46,6 +55,11 @@ def build():
     for n, p in enumerate(poems, 1):
         p['no'] = n
         p['id'] = f'p{n:03d}'
+    gloss = read_gloss()
+    for p in poems:
+        p['gloss'] = gloss.pop(p['title'], '')
+    if gloss:
+        raise ValueError(f'gloss for unknown titles: {sorted(gloss)}')
     return poems
 
 
@@ -59,6 +73,8 @@ def validate(poems):
     for p in poems:
         if not p['title']:
             errors.append(f"page {p['page']}: empty title")
+        if not p['gloss']:
+            errors.append(f"page {p['page']} {p['title']}: no gloss")
         if not p['lines']:
             errors.append(f"page {p['page']} {p['title']}: no lines")
         for l in p['lines']:
