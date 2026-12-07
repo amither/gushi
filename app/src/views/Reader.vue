@@ -18,8 +18,6 @@ const props = defineProps({ id: String })
 const router = useRouter()
 
 const poem = computed(() => poems.find((p) => p.id === props.id))
-const prev = computed(() => poems[poem.value.no - 2])
-const next = computed(() => poems[poem.value.no])
 const who = computed(() => [poem.value.dynasty, poem.value.author].filter(Boolean).join('·'))
 
 const RATES = ['慢', '正常']
@@ -117,11 +115,6 @@ function hearLine(i) {
   active.value = i
   speaker.playLine(poem.value.lines[i], i, (i2) => (active.value = i2))
 }
-function go(p) {
-  stopAll()
-  discardRecording()
-  router.replace(`/read/${p.id}`)
-}
 
 onMounted(() => speaker.warm(poem.value))
 watch(() => props.id, () => {
@@ -149,56 +142,53 @@ onBeforeUnmount(() => {
 <template>
   <main v-if="poem" class="page reader">
     <div class="topbar">
-      <button @click="stopAll(); router.push('/library')">← 目录</button>
+      <button @click="stopAll(); router.push('/')">← 首页</button>
       <h1 class="muted">{{ poem.grade }} · 第 {{ poem.no }} 首</h1>
       <button @click="saveSettings({ pinyin: !settings.pinyin })">{{ settings.pinyin ? '拼音：开' : '拼音：关' }}</button>
       <button @click="saveSettings({ rate: 1 - settings.rate })">语速：{{ RATES[settings.rate] }}</button>
     </div>
 
-    <div class="card poem">
-      <h2 class="title" :class="{ active: active === -1 }">{{ poem.title }}</h2>
-      <p class="who">{{ who }}</p>
-      <div class="lines">
-        <PinyinLine v-for="(l, i) in poem.lines" :key="i" :text="l" :show-pinyin="settings.pinyin"
-                    :active="active === i" :marks="marks[i]" @click="hearLine(i)" />
+    <div class="layout">
+      <div class="card poem" :style="{ '--n': poem.lines.length }">
+        <h2 class="title" :class="{ active: active === -1 }">{{ poem.title }}</h2>
+        <p class="who">{{ who }}</p>
+        <div class="lines">
+          <PinyinLine v-for="(l, i) in poem.lines" :key="i" :text="l" :show-pinyin="settings.pinyin"
+                      :active="active === i" :marks="marks[i]" @click="hearLine(i)" />
+        </div>
       </div>
-      <p class="hint muted">点一句，可以单独再听一遍</p>
-      <button class="gloss-btn" @click="showGloss = !showGloss">{{ showGloss ? '收起' : '💡 这首诗在说什么？' }}</button>
-      <p v-if="showGloss" class="gloss">{{ poem.gloss }}</p>
+
+      <div class="side">
+        <button class="primary listen" :disabled="!speaker.available" @click="listen">
+          {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
+        </button>
+        <button :disabled="!canRecord || micDenied" :class="{ recording }" @click="toggleRecord">
+          {{ recording ? '⏺ 录音中…点击结束' : '🎙 录一遍' }}
+        </button>
+        <button @click="showGloss = true">💡 这首诗在说什么？</button>
+        <div v-if="scoring" class="score" :class="scoring.status">
+          <template v-if="scoring.status === 'scoring'">打分中…</template>
+          <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
+          <template v-else>
+            <div class="stars">{{ scoring.score.stars ? '⭐'.repeat(scoring.score.stars) : '再试一次也很棒' }}</div>
+            <div class="num">{{ scoring.score.score }} 分</div>
+            <div class="muted">读对 {{ scoring.score.n - scoring.score.wrong.length - scoring.score.missed.length }}/{{ scoring.score.n }} 字</div>
+            <div v-if="scoring.score.comment" class="comment">{{ scoring.score.comment }}</div>
+          </template>
+        </div>
+        <button v-if="task" class="primary finish" :disabled="readsOf(id) >= task.times" @click="finish">
+          ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
+        </button>
+        <p v-if="micDenied" class="notice">没有麦克风权限，请家长在 iPad 设置里允许。</p>
+        <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
+        <p v-if="notice" class="notice">{{ notice }}</p>
+        <p v-if="!speaker.available" class="muted">这个浏览器不支持朗读。</p>
+      </div>
     </div>
 
-    <div class="actions">
-      <button :disabled="!prev" @click="go(prev)">← 上一首</button>
-      <button class="primary listen" :disabled="!speaker.available" @click="listen">
-        {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
-      </button>
-      <button :disabled="!next" @click="go(next)">下一首 →</button>
+    <div v-if="showGloss" class="gloss-pop" @click="showGloss = false">
+      <p class="gloss">{{ poem.gloss }}<span class="muted close">点任意处关闭</span></p>
     </div>
-    <div class="actions rec">
-      <button :disabled="!canRecord || micDenied" :class="{ recording }" @click="toggleRecord">
-        {{ recording ? '⏺ 录音中…点击结束' : '🎙 录一遍' }}
-      </button>
-    </div>
-    <p v-if="micDenied" class="notice center">没有麦克风权限，请家长在 iPad 设置里允许。</p>
-    <p v-else-if="!canRecord" class="muted center">这个浏览器不能录音。</p>
-    <div v-if="scoring" class="score" :class="scoring.status">
-      <template v-if="scoring.status === 'scoring'">打分中…</template>
-      <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
-      <template v-else>
-        <div class="stars">{{ scoring.score.stars ? '⭐'.repeat(scoring.score.stars) : '再试一次也很棒' }}</div>
-        <div class="num">{{ scoring.score.score }} 分</div>
-        <div class="muted">读对 {{ scoring.score.n - scoring.score.wrong.length - scoring.score.missed.length }}/{{ scoring.score.n }} 字</div>
-        <div v-if="scoring.score.comment" class="comment">{{ scoring.score.comment }}</div>
-      </template>
-    </div>
-
-    <div v-if="task" class="actions">
-      <button class="primary finish" :disabled="readsOf(id) >= task.times" @click="finish">
-        ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
-      </button>
-    </div>
-    <p v-if="notice" class="notice center">{{ notice }}</p>
-    <p v-if="!speaker.available" class="muted center">这个浏览器不支持朗读。</p>
   </main>
   <main v-else class="page"><p>找不到这首诗。</p><button @click="router.push('/library')">← 目录</button></main>
   <div v-if="reward" class="reward" @click="router.push('/')">
@@ -216,17 +206,35 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.reader { padding-top: 12px; padding-bottom: 12px; }
+.topbar { margin-bottom: 8px; }
 .topbar h1 { font-size: 22px; font-weight: 500; }
-.poem { padding: 32px 24px; }
-.title { margin: 0; text-align: center; font-size: 40px; padding: 4px 16px; border-radius: 16px; transition: background .2s; }
+.layout { display: grid; gap: 14px; grid-template-columns: 1fr; }
+/* Font size shrinks with the number of lines so the poem never needs scrolling:
+   the height left after the page chrome is shared among the lines. */
+.poem { --reserve: 560px; --fs: min(48px, calc((100dvh - var(--reserve)) / (var(--n) * 1.9))); padding: 16px 20px; }
+.title { margin: 0; text-align: center; font-size: 36px; padding: 2px 16px; border-radius: 16px; transition: background .2s; }
 .title.active { background: var(--accent-soft); }
-.who { text-align: center; color: var(--muted); font-size: 24px; margin: 4px 0 20px; min-height: 1em; }
-.gloss-btn { display: block; margin: 12px auto 0; min-height: 52px; font-size: 20px; }
-.gloss { font-size: 24px; line-height: 1.7; margin: 12px 8px 0; padding: 16px; background: var(--accent-soft); border-radius: 16px; }
-.hint { text-align: center; margin: 16px 0 0; }
-.actions { display: flex; gap: 16px; margin-top: 24px; }
-.actions button { flex: 1; }
-.actions .listen { flex: 2; min-height: 84px; font-size: 30px; }
+.who { text-align: center; color: var(--muted); font-size: 22px; margin: 2px 0 8px; min-height: 1em; }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.side button { width: 100%; }
+.listen { min-height: 84px; font-size: 30px; }
+.finish { min-height: 84px; font-size: 28px; }
+.side p { margin: 0; text-align: center; }
+@media (orientation: landscape) {
+  .layout { grid-template-columns: 1fr 300px; align-items: start; }
+  .poem { --reserve: 250px; }
+}
+.gloss-pop { position: fixed; inset: 0; background: rgba(43,33,24,.5); display: flex; align-items: center; justify-content: center; z-index: 5; padding: 32px; }
+.gloss { font-size: 28px; line-height: 1.7; margin: 0; padding: 28px 32px; background: var(--card); border-radius: 28px; max-width: 760px; }
+.close { display: block; font-size: 16px; margin-top: 12px; text-align: right; }
+.notice { color: #d93025; font-size: 20px; }
+.recording { background: #d93025; color: #fff; }
+.score { background: var(--card); border-radius: 20px; padding: 12px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.score.scoring { color: var(--muted); }
+.score .stars { font-size: 30px; }
+.score .num { font-size: 28px; font-weight: 700; color: var(--accent); }
+.score .comment { font-size: 20px; margin-top: 6px; }
 .reward { position: fixed; inset: 0; background: rgba(43,33,24,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .burst { background: var(--card); border-radius: 36px; padding: 40px 56px; text-align: center; animation: pop .5s ease-out; }
 .burst h2 { margin: 8px 0; font-size: 34px; }
