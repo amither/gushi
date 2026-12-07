@@ -171,5 +171,5 @@ export function createSpeaker(opts = {}) {
     if (cloud) fetchLines(readingPlan(poem), cloud, { onError: opts.onError })
   }
 
-  return { play, playLine, warm, stop, available: !!synth || !!el }
+  return { play, playLine, playBlob, warm, stop, available: !!synth || !!el }
 }

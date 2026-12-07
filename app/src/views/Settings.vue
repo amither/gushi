@@ -85,6 +85,8 @@ async function clearCache() {
           <button v-for="v in VOICES" :key="v.id" :class="{ primary: settings.dsVoice === v.id }"
                   @click="saveSettings({ dsVoice: v.id })">{{ v.label }}</button>
         </div>
+        <label class="check"><input type="checkbox" :checked="settings.autoScore" @change="saveSettings({ autoScore: $event.target.checked })" />
+          录音后自动打分（用同一个密钥）</label>
         <p class="muted">读过的诗会存在本机，再读不用联网，也不再花钱。没有密钥或失败时，自动用系统语音。</p>
       </template>
 
@@ -109,5 +111,7 @@ input { font: inherit; font-size: 22px; padding: 14px 16px; border: 2px solid va
 .stepper { display: flex; align-items: center; gap: 16px; font-size: 24px; }
 .stepper span { width: 120px; }
 .stepper b { min-width: 70px; text-align: center; }
+.check { flex-direction: row; align-items: center; gap: 12px; }
+.check input { width: 28px; height: 28px; }
 .status { margin: 0; font-size: 20px; }
 </style>

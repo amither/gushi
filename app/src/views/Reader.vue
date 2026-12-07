@@ -7,6 +7,12 @@ import { createSpeaker } from '../lib/speech.js'
 import { ttsMessage } from '../lib/deepseek.js'
 import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
 import { plan, finishRead, readsOf } from '../lib/progress.js'
+import { recorderSupported, startRecording, releaseMic } from '../lib/recorder.js'
+import { saveRecording } from '../lib/recordings.js'
+import { scoreRecording } from '../lib/scorer.js'
+import { tokensFor, marksFor } from '../lib/scoring.js'
+import { messageFor } from '../lib/deepseek.js'
+import { dateKey } from '../lib/streak.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -23,7 +29,52 @@ const notice = ref('')
 const cheer = ref('')
 const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
 
+const recording = ref(null) // handle from startRecording
+const micDenied = ref(false)
+const canRecord = recorderSupported()
+// { status: 'scoring' | 'done' | 'error', score?, message? } for the latest recording
+const scoring = ref(null)
+let scoreToken = 0
+const piece = computed(() => ({ subject: 'cn', ...poem.value }))
+const marks = computed(() =>
+  scoring.value?.status === 'done' ? marksFor(tokensFor(piece.value), scoring.value.score) : {})
+
+async function runScore(rec) {
+  const key = settings.dsKey.trim()
+  if (!key || !settings.autoScore) return
+  const my = ++scoreToken
+  scoring.value = { status: 'scoring' }
+  try {
+    const score = await scoreRecording(rec, piece.value, key)
+    if (my === scoreToken) scoring.value = { status: 'done', score }
+  } catch (e) {
+    if (my === scoreToken) scoring.value = { status: 'error', message: messageFor(e) }
+  }
+}
+
+async function toggleRecord() {
+  if (recording.value) {
+    const { blob, durationSec } = await recording.value.stop()
+    recording.value = null
+    const rec = { date: dateKey(), poemId: poem.value.id, title: poem.value.title, blob, durationSec, at: Date.now() }
+    rec.id = await saveRecording(rec)
+    runScore(rec)
+    return
+  }
+  stopAll() // the microphone would hear the model reading
+  scoreToken++
+  scoring.value = null
+  try {
+    recording.value = await startRecording()
+    micDenied.value = false
+  } catch (e) {
+    if (e?.name === 'NotAllowedError') micDenied.value = true
+    else notice.value = '录音启动失败，请再试一次'
+  }
+}
+
 async function finish() {
+  if (recording.value) await toggleRecord()
   stopAll()
   const closed = await finishRead(props.id)
   cheer.value = closed ? '🎉 今天的诗都读完啦！' : ''
@@ -51,6 +102,7 @@ function hearLine(i) {
 }
 function go(p) {
   stopAll()
+  discardRecording()
   router.replace(`/read/${p.id}`)
 }
 
@@ -59,9 +111,22 @@ watch(() => props.id, () => {
   stopAll()
   notice.value = ''
   cheer.value = ''
+  scoring.value = null
   if (poem.value) speaker.warm(poem.value)
 })
-onBeforeUnmount(stopAll)
+// Leaving the poem mid-recording drops it; the microphone is released.
+function discardRecording() {
+  const r = recording.value
+  recording.value = null
+  scoreToken++
+  scoring.value = null
+  r?.stop()
+}
+onBeforeUnmount(() => {
+  stopAll()
+  discardRecording()
+  releaseMic()
+})
 </script>
 
 <template>
@@ -78,7 +143,7 @@ onBeforeUnmount(stopAll)
       <p class="who">{{ who }}</p>
       <div class="lines">
         <PinyinLine v-for="(l, i) in poem.lines" :key="i" :text="l" :show-pinyin="settings.pinyin"
-                    :active="active === i" @click="hearLine(i)" />
+                    :active="active === i" :marks="marks[i]" @click="hearLine(i)" />
       </div>
       <p class="hint muted">点一句，可以单独再听一遍</p>
     </div>
@@ -90,6 +155,24 @@ onBeforeUnmount(stopAll)
       </button>
       <button :disabled="!next" @click="go(next)">下一首 →</button>
     </div>
+    <div class="actions rec">
+      <button :disabled="!canRecord || micDenied" :class="{ recording }" @click="toggleRecord">
+        {{ recording ? '⏺ 录音中…点击结束' : '🎙 录一遍' }}
+      </button>
+    </div>
+    <p v-if="micDenied" class="notice center">没有麦克风权限，请家长在 iPad 设置里允许。</p>
+    <p v-else-if="!canRecord" class="muted center">这个浏览器不能录音。</p>
+    <div v-if="scoring" class="score" :class="scoring.status">
+      <template v-if="scoring.status === 'scoring'">打分中…</template>
+      <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
+      <template v-else>
+        <div class="stars">{{ scoring.score.stars ? '⭐'.repeat(scoring.score.stars) : '再试一次也很棒' }}</div>
+        <div class="num">{{ scoring.score.score }} 分</div>
+        <div class="muted">读对 {{ scoring.score.n - scoring.score.wrong.length - scoring.score.missed.length }}/{{ scoring.score.n }} 字</div>
+        <div v-if="scoring.score.comment" class="comment">{{ scoring.score.comment }}</div>
+      </template>
+    </div>
+
     <div v-if="task" class="actions">
       <button class="primary finish" :disabled="readsOf(id) >= task.times" @click="finish">
         ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
@@ -111,6 +194,13 @@ onBeforeUnmount(stopAll)
 .actions { display: flex; gap: 16px; margin-top: 24px; }
 .actions button { flex: 1; }
 .actions .listen { flex: 2; min-height: 84px; font-size: 30px; }
+.recording { background: #d93025; color: #fff; }
+.rec { margin-top: 16px; }
+.score { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 16px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.score.scoring { color: var(--muted); }
+.score .stars { font-size: 34px; }
+.score .num { font-size: 30px; font-weight: 700; color: var(--accent); }
+.score .comment { font-size: 20px; margin-top: 6px; }
 .finish { min-height: 84px; font-size: 28px; }
 .center { text-align: center; }
 .notice { color: #d93025; font-size: 20px; }
