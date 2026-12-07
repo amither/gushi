@@ -54,6 +54,23 @@ async function clearCache() {
     </div>
 
     <div class="card block">
+      <h2>每天的量</h2>
+      <div class="stepper">
+        <span>新诗</span>
+        <button :disabled="settings.newPerDay <= 1" @click="saveSettings({ newPerDay: settings.newPerDay - 1 })">−</button>
+        <b>{{ settings.newPerDay }} 首</b>
+        <button :disabled="settings.newPerDay >= 3" @click="saveSettings({ newPerDay: settings.newPerDay + 1 })">＋</button>
+      </div>
+      <div class="stepper">
+        <span>最多复习</span>
+        <button :disabled="settings.reviewCap <= 1" @click="saveSettings({ reviewCap: settings.reviewCap - 1 })">−</button>
+        <b>{{ settings.reviewCap }} 首</b>
+        <button :disabled="settings.reviewCap >= 8" @click="saveSettings({ reviewCap: settings.reviewCap + 1 })">＋</button>
+      </div>
+      <p class="muted">只影响之后的任务，已读的进度不变。</p>
+    </div>
+
+    <div class="card block">
       <h2>朗读声音</h2>
       <div class="row">
         <button :class="{ primary: settings.engine === 'deepseek' }" @click="saveSettings({ engine: 'deepseek' })">DeepSeek 语音</button>
@@ -89,5 +106,8 @@ async function clearCache() {
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 label { display: flex; flex-direction: column; gap: 8px; width: 100%; font-size: 20px; }
 input { font: inherit; font-size: 22px; padding: 14px 16px; border: 2px solid var(--accent-soft); border-radius: 16px; width: 100%; user-select: text; -webkit-user-select: text; }
+.stepper { display: flex; align-items: center; gap: 16px; font-size: 24px; }
+.stepper span { width: 120px; }
+.stepper b { min-width: 70px; text-align: center; }
 .status { margin: 0; font-size: 20px; }
 </style>
