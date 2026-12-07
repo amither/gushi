@@ -5,6 +5,8 @@ import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
 import { VOICES, ttsMessage } from '../lib/deepseek.js'
 import { createSpeaker } from '../lib/speech.js'
 import { ttsCacheStats, clearTtsCache } from '../lib/ttscache.js'
+import { needRefresh, APP_VERSION, checkForUpdate, applyUpdate } from '../lib/sw.js'
+import { updateStatus } from '../lib/version.js'
 
 const router = useRouter()
 const key = ref(settings.dsKey)
@@ -38,6 +40,16 @@ async function trial() {
   await speaker.playLine('床前明月光，疑是地上霜。', 0, () => {})
   busy.value = false
   if (status.value === before) status.value = cloudVoice() ? '试听完成' : '没有密钥，刚才用的是系统语音'
+}
+
+const checking = ref(false)
+const updateText = ref('')
+async function check() {
+  checking.value = true
+  updateText.value = ''
+  const latest = await checkForUpdate()
+  updateText.value = updateStatus({ current: APP_VERSION, latest, needRefresh: needRefresh.value }).text
+  checking.value = false
 }
 
 async function clearCache() {
@@ -98,6 +110,16 @@ async function clearCache() {
       <h2>已缓存的朗读</h2>
       <p>{{ stats.count }} 句 · {{ mb(stats.bytes) }} MB</p>
       <button :disabled="!stats.count" @click="clearCache">清除缓存</button>
+    </div>
+
+    <div class="card block">
+      <h2>应用更新</h2>
+      <p class="muted">当前版本 {{ APP_VERSION }}</p>
+      <div class="row">
+        <button :disabled="checking" @click="check">{{ checking ? '检查中…' : '检查更新' }}</button>
+        <button v-if="needRefresh" class="primary" @click="applyUpdate">立即更新</button>
+      </div>
+      <p v-if="updateText" class="status">{{ updateText }}</p>
     </div>
   </main>
 </template>
