@@ -11,7 +11,8 @@ export const WEEK_LEN = 7
 export function newState() {
   // cards[id] = { stage, due }; stage === INTERVALS.length means mastered (due null)
   // intro[id] = study day a poem was introduced; reads = today's read counts
-  return { day: 1, nextNew: 0, cards: {}, intro: {}, reads: {} }
+  // skipped = study days passed with nothing to read (they earn no star)
+  return { day: 1, nextNew: 0, skipped: 0, cards: {}, intro: {}, reads: {} }
 }
 
 export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4, newTimes = NEW_TIMES } = {}) {
@@ -23,7 +24,7 @@ export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4, newTimes =
       .map(([id]) => ({ id, type: 'week', times: 1 }))
     return { kind: 'week', tasks: week }
   }
-  const fresh = ids.slice(state.nextNew, state.nextNew + newPerDay).map((id) => ({ id, type: 'new', times: newTimes }))
+  const fresh = ids.filter((id) => !state.cards[id]).slice(0, newPerDay).map((id) => ({ id, type: 'new', times: newTimes }))
   const review = Object.entries(state.cards)
     .filter(([, c]) => c.due !== null && c.due <= state.day)
     .sort((a, b) => a[1].due - b[1].due || ids.indexOf(a[0]) - ids.indexOf(b[0]))
@@ -56,13 +57,41 @@ export function completeDay(state, ids, opts) {
       cards[t.id] = { stage, due: stage >= INTERVALS.length ? null : state.day + INTERVALS[stage] }
     }
   }
-  return { day: state.day + 1, nextNew, cards, intro, reads: {} }
+  return { ...state, day: state.day + 1, nextNew, cards, intro, reads: {} }
+}
+
+// Poems the parent says the child already knows: never read as new, never
+// reviewed. Unmarking sends a poem back to the new ones.
+export function setMastered(state, idList, on) {
+  const cards = { ...state.cards }
+  const intro = { ...state.intro }
+  for (const id of idList) {
+    if (on) cards[id] = { stage: INTERVALS.length, due: null }
+    else {
+      delete cards[id]
+      delete intro[id]
+    }
+  }
+  return { ...state, cards, intro }
+}
+
+// A study day with nothing to read (everything marked as known, or nothing
+// due yet) passes on its own, so the plan never stalls on an empty day. It
+// earns no star. Stops once nothing is left that could ever come due.
+export function skipIdle(state, ids, opts) {
+  let s = state
+  for (let n = 0; n < 400; n++) {
+    const waiting = ids.some((id) => !s.cards[id]) || Object.values(s.cards).some((c) => c.due !== null)
+    if (!waiting || todayPlan(s, ids, opts).tasks.length) break
+    s = { ...s, day: s.day + 1, skipped: (s.skipped ?? 0) + 1, reads: {} }
+  }
+  return s
 }
 
 export function summary(state, total) {
   const all = Object.values(state.cards)
   return {
-    introduced: state.nextNew,
+    introduced: all.length,
     mastered: all.filter((c) => c.stage >= INTERVALS.length).length,
     total,
   }

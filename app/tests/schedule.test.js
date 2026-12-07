@@ -53,7 +53,7 @@ describe('todayPlan', () => {
 
   it('caps reviews and puts the most overdue first', () => {
     const s = { ...newState(), day: 10, nextNew: 6, intro: {}, cards: {
-      a: { stage: 0, due: 9 }, b: { stage: 0, due: 3 }, c: { stage: 1, due: 8 }, d: { stage: 1, due: 5 }, e: { stage: 2, due: 10 },
+      a: { stage: 0, due: 9 }, b: { stage: 0, due: 3 }, c: { stage: 1, due: 8 }, d: { stage: 1, due: 5 }, e: { stage: 2, due: 10 }, f: { stage: 1, due: 99 },
     } }
     const p = todayPlan(s, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], { newPerDay: 1, reviewCap: 3 })
     expect(p.tasks.filter((t) => t.type === 'review').map((t) => t.id)).toEqual(['b', 'd', 'c'])
@@ -103,5 +103,48 @@ describe('progress', () => {
     expect(s.cards.p1.stage).toBe(INTERVALS.length)
     expect(s.cards.p1.due).toBeNull()
     expect(summary(s, ids.length).mastered).toBeGreaterThan(0)
+  })
+})
+
+import { setMastered, skipIdle } from '../src/lib/schedule.js'
+
+describe('marking poems as mastered', () => {
+  it('skips mastered poems when choosing new ones', () => {
+    const s = setMastered(newState(), ['p1', 'p2', 'p4'], true)
+    expect(todayPlan(s, ids, { ...opts, newPerDay: 2 }).tasks.map((t) => t.id)).toEqual(['p3', 'p5'])
+  })
+
+  it('never reviews a mastered poem and counts it', () => {
+    const s = setMastered(newState(), ['p1', 'p2'], true)
+    expect(summary(s, 20)).toMatchObject({ introduced: 2, mastered: 2 })
+    expect(Object.values(s.cards).every((c) => c.due === null)).toBe(true)
+  })
+
+  it('unmarking makes the poem new again, in book order', () => {
+    let s = setMastered(newState(), ['p1', 'p2', 'p3'], true)
+    s = setMastered(s, ['p2'], false)
+    expect(todayPlan(s, ids, opts).tasks[0].id).toBe('p2')
+    expect(s.cards.p1.stage).toBe(INTERVALS.length)
+  })
+
+  it('a poem already being learned can be marked too', () => {
+    let s = doDay(newState()) // p1 introduced
+    s = setMastered(s, ['p1'], true)
+    expect(s.cards.p1.due).toBeNull()
+    expect(todayPlan(s, ids, opts).tasks.map((t) => t.id)).toEqual(['p2'])
+  })
+
+  it('an empty day passes by itself and earns no star; the plan never stalls', () => {
+    const all = setMastered(newState(), ids.slice(0, 19), true) // only p20 left
+    const s = skipIdle(doDay(doDay(all)), ids, opts) // p20 learned day 1, reviewed day 2, next due day 4
+    expect(s.day).toBe(4)
+    expect(s.skipped).toBe(1)
+    expect(todayPlan(s, ids, opts).tasks.map((t) => t.id)).toEqual(['p20'])
+  })
+
+  it('stops skipping when nothing could ever come due', () => {
+    const s = skipIdle(setMastered(newState(), ids, true), ids, opts)
+    expect(s.day).toBe(1)
+    expect(s.skipped).toBe(0)
   })
 })
