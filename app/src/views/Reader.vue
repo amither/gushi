@@ -165,7 +165,6 @@ onBeforeUnmount(() => {
         <button :disabled="!canRecord || micDenied" :class="{ recording }" @click="toggleRecord">
           {{ recording ? '⏺ 录音中…点击结束' : '🎙 录一遍' }}
         </button>
-        <button @click="showGloss = true">💡 这首诗在说什么？</button>
         <div v-if="scoring" class="score" :class="scoring.status">
           <template v-if="scoring.status === 'scoring'">打分中…</template>
           <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
@@ -183,6 +182,7 @@ onBeforeUnmount(() => {
         <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
         <p v-if="notice" class="notice">{{ notice }}</p>
         <p v-if="!speaker.available" class="muted">这个浏览器不支持朗读。</p>
+        <button class="gloss-btn" @click="showGloss = true">释义</button>
       </div>
     </div>
 
@@ -228,6 +228,7 @@ onBeforeUnmount(() => {
 .gloss-pop { position: fixed; inset: 0; background: rgba(43,33,24,.5); display: flex; align-items: center; justify-content: center; z-index: 5; padding: 32px; }
 .gloss { font-size: 28px; line-height: 1.7; margin: 0; padding: 28px 32px; background: var(--card); border-radius: 28px; max-width: 760px; }
 .close { display: block; font-size: 16px; margin-top: 12px; text-align: right; }
+.gloss-btn { min-height: 0; padding: 4px 8px; background: none; box-shadow: none; font-size: 16px; color: var(--muted); align-self: flex-end; }
 .notice { color: #d93025; font-size: 20px; }
 .recording { background: #d93025; color: #fff; }
 .score { background: var(--card); border-radius: 20px; padding: 12px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
