@@ -8,7 +8,10 @@ const first = poems[0]
 
 <template>
   <main class="page">
-    <div class="topbar"><h1>古诗晨读</h1></div>
+    <div class="topbar">
+      <h1>古诗晨读</h1>
+      <button @click="router.push('/settings')">⚙️</button>
+    </div>
     <div class="card start">
       <p class="muted">今天从这里开始</p>
       <p class="name">《{{ first.title }}》</p>

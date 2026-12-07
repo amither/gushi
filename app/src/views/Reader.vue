@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import poems from '../data/poems.json'
 import PinyinLine from '../components/PinyinLine.vue'
 import { createSpeaker } from '../lib/speech.js'
+import { ttsMessage } from '../lib/deepseek.js'
+import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -13,16 +15,20 @@ const prev = computed(() => poems[poem.value.no - 2])
 const next = computed(() => poems[poem.value.no])
 const who = computed(() => [poem.value.dynasty, poem.value.author].filter(Boolean).join('·'))
 
-const RATES = [{ label: '慢', rate: 0.6 }, { label: '正常', rate: 0.85 }]
-const rateIdx = ref(Number(localStorage.getItem('gushi.rate') ?? 0) === 1 ? 1 : 0)
-const showPinyin = ref(localStorage.getItem('gushi.pinyin') !== '0')
+const RATES = ['慢', '正常']
 const active = ref(-2) // -2 idle, -1 heading, >= 0 line index
 const playing = computed(() => active.value !== -2)
+const notice = ref('')
 
-const speaker = createSpeaker({ tts: () => ({ rate: RATES[rateIdx.value].rate }) })
+const speaker = createSpeaker({
+  cloud: () => cloudVoice(),
+  rate: () => settings.rate,
+  onError: (e) => (notice.value = ttsMessage(e)),
+})
 
 function listen() {
   if (playing.value) return stopAll()
+  notice.value = ''
   speaker.play(poem.value, (i) => (active.value = i))
 }
 function stopAll() {
@@ -31,22 +37,19 @@ function stopAll() {
 }
 function hearLine(i) {
   active.value = i
-  speaker.playLine(poem.value.lines[i], () => (active.value = -2))
-}
-function toggleRate() {
-  rateIdx.value = 1 - rateIdx.value
-  localStorage.setItem('gushi.rate', String(rateIdx.value))
-}
-function togglePinyin() {
-  showPinyin.value = !showPinyin.value
-  localStorage.setItem('gushi.pinyin', showPinyin.value ? '1' : '0')
+  speaker.playLine(poem.value.lines[i], i, (i2) => (active.value = i2))
 }
 function go(p) {
   stopAll()
   router.replace(`/read/${p.id}`)
 }
 
-watch(() => props.id, stopAll)
+onMounted(() => speaker.warm(poem.value))
+watch(() => props.id, () => {
+  stopAll()
+  notice.value = ''
+  if (poem.value) speaker.warm(poem.value)
+})
 onBeforeUnmount(stopAll)
 </script>
 
@@ -55,15 +58,15 @@ onBeforeUnmount(stopAll)
     <div class="topbar">
       <button @click="stopAll(); router.push('/library')">← 目录</button>
       <h1 class="muted">{{ poem.grade }} · 第 {{ poem.no }} 首</h1>
-      <button @click="togglePinyin">{{ showPinyin ? '拼音：开' : '拼音：关' }}</button>
-      <button @click="toggleRate">语速：{{ RATES[rateIdx].label }}</button>
+      <button @click="saveSettings({ pinyin: !settings.pinyin })">{{ settings.pinyin ? '拼音：开' : '拼音：关' }}</button>
+      <button @click="saveSettings({ rate: 1 - settings.rate })">语速：{{ RATES[settings.rate] }}</button>
     </div>
 
     <div class="card poem">
       <h2 class="title" :class="{ active: active === -1 }">{{ poem.title }}</h2>
       <p class="who">{{ who }}</p>
       <div class="lines">
-        <PinyinLine v-for="(l, i) in poem.lines" :key="i" :text="l" :show-pinyin="showPinyin"
+        <PinyinLine v-for="(l, i) in poem.lines" :key="i" :text="l" :show-pinyin="settings.pinyin"
                     :active="active === i" @click="hearLine(i)" />
       </div>
       <p class="hint muted">点一句，可以单独再听一遍</p>
@@ -76,6 +79,7 @@ onBeforeUnmount(stopAll)
       </button>
       <button :disabled="!next" @click="go(next)">下一首 →</button>
     </div>
+    <p v-if="notice" class="notice center">{{ notice }}</p>
     <p v-if="!speaker.available" class="muted center">这个浏览器不支持朗读。</p>
   </main>
   <main v-else class="page"><p>找不到这首诗。</p><button @click="router.push('/library')">← 目录</button></main>
@@ -92,4 +96,5 @@ onBeforeUnmount(stopAll)
 .actions button { flex: 1; }
 .actions .listen { flex: 2; min-height: 84px; font-size: 30px; }
 .center { text-align: center; }
+.notice { color: #d93025; font-size: 20px; }
 </style>

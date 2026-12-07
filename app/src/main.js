@@ -4,5 +4,6 @@ import App from './App.vue'
 import { router } from './router.js'
 import './style.css'
 import './lib/sw.js'
+import { loadSettings } from './lib/settings.js'
 
-createApp(App).use(createPinia()).use(router).mount('#app')
+loadSettings().finally(() => createApp(App).use(createPinia()).use(router).mount('#app'))

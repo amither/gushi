@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from './views/Home.vue'
 import Library from './views/Library.vue'
 import Reader from './views/Reader.vue'
+import Settings from './views/Settings.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -9,5 +10,6 @@ export const router = createRouter({
     { path: '/', component: Home },
     { path: '/library', component: Library },
     { path: '/read/:id', component: Reader, props: true },
+    { path: '/settings', component: Settings },
   ],
 })

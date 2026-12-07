@@ -1,0 +1,27 @@
+import { reactive } from 'vue'
+import { getDB } from './db.js'
+
+export const DEFAULTS = {
+  engine: 'deepseek', // 'deepseek' | 'system'
+  dsKey: '',
+  dsVoice: 'stella',
+  rate: 0, // 0 slow, 1 normal
+  pinyin: true,
+}
+
+export const settings = reactive({ ...DEFAULTS })
+
+export async function loadSettings() {
+  Object.assign(settings, DEFAULTS, (await (await getDB()).get('settings', 'app')) ?? {})
+}
+
+export async function saveSettings(patch) {
+  Object.assign(settings, patch)
+  await (await getDB()).put('settings', { ...settings }, 'app')
+}
+
+// The cloud voice to read with, or null for the system voice. Without a key
+// there is nothing to call, whatever the engine says.
+export function cloudVoice(s = settings) {
+  return s.engine === 'deepseek' && s.dsKey.trim() ? { key: s.dsKey.trim(), voice: s.dsVoice } : null
+}
