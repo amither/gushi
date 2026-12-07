@@ -77,6 +77,12 @@ const reward = ref(false) // today's last poem was just read
 
 // One finished read. When this poem has its reads, move on to the next poem
 // of the day; when that was the last task, the day is done: show the stars.
+// Straight on to the next study day (a child who knows the poems may do several).
+function again() {
+  reward.value = false
+  router.replace(`/read/${plan.value.tasks[0].id}`)
+}
+
 async function finish() {
   if (recording.value) await toggleRecord()
   stopAll()
@@ -198,10 +204,13 @@ onBeforeUnmount(() => {
   <div v-if="reward" class="reward" @click="router.push('/')">
     <div class="burst">
       <div class="big">⭐</div>
-      <h2>今天的诗都读完啦！</h2>
+      <h2>第 {{ stars }} 天读完啦！</h2>
       <p>获得 1 颗星 · 一共 {{ stars }} 颗</p>
       <p v-if="streakDays > 1">🔥 连续 {{ streakDays }} 天</p>
-      <button class="primary" @click.stop="router.push('/')">好的</button>
+      <div class="row">
+        <button @click.stop="router.push('/')">回首页</button>
+        <button v-if="plan.tasks.length" class="primary" @click.stop="again">接着读下一天</button>
+      </div>
     </div>
   </div>
 </template>
@@ -222,6 +231,7 @@ onBeforeUnmount(() => {
 .burst { background: var(--card); border-radius: 36px; padding: 40px 56px; text-align: center; animation: pop .5s ease-out; }
 .burst h2 { margin: 8px 0; font-size: 34px; }
 .burst p { font-size: 24px; margin: 6px 0; }
+.burst .row { display: flex; gap: 16px; justify-content: center; margin-top: 16px; }
 .big { font-size: 120px; line-height: 1; animation: spin 1s ease-out; }
 @keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spin { from { transform: rotate(-200deg) scale(.3); } to { transform: rotate(0) scale(1); } }

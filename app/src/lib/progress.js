@@ -3,7 +3,7 @@ import { getDB } from './db.js'
 import poems from '../data/poems.json'
 import { settings } from './settings.js'
 import { newState, todayPlan, recordRead, dayDone, completeDay, summary } from './schedule.js'
-import { dateKey, markCheckin, streak, starCount } from './streak.js'
+import { dateKey, markCheckin, streak } from './streak.js'
 
 const ids = poems.map((p) => p.id)
 export const progress = reactive({ state: newState(), checkins: {}, loaded: false })
@@ -14,7 +14,8 @@ export const done = computed(() => dayDone(progress.state, plan.value))
 export const stats = computed(() => summary(progress.state, ids.length))
 export const doneToday = computed(() => !!progress.checkins[dateKey()]?.cn)
 export const streakDays = computed(() => streak(progress.checkins, 'cn', dateKey()))
-export const stars = computed(() => starCount(progress.checkins))
+// One star for every study day finished, however many fall on one calendar day.
+export const stars = computed(() => progress.state.day - 1)
 
 export async function loadProgress() {
   const db = await getDB()
