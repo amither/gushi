@@ -1,28 +1,50 @@
 <script setup>
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import poems from '../data/poems.json'
+import { plan, done, stats, streakDays, stars, doneToday, readsOf, progress } from '../lib/progress.js'
 
 const router = useRouter()
-const first = poems[0]
+const byId = Object.fromEntries(poems.map((p) => [p.id, p]))
+const TYPE = { new: '新诗', review: '复习', week: '连读' }
+const tasks = computed(() => plan.value.tasks.map((t) => ({ ...t, poem: byId[t.id], reads: readsOf(t.id) })))
+const title = computed(() => (plan.value.kind === 'week' ? '周末连读：把这一周的诗从头读一遍' : '今天要读'))
+const allIntroduced = computed(() => stats.value.introduced >= poems.length)
 </script>
 
 <template>
   <main class="page">
     <div class="topbar">
-      <h1>古诗晨读</h1>
+      <h1>⭐ {{ stars }}</h1>
+      <span class="muted">🔥 连续 {{ streakDays }} 天</span>
+      <button @click="router.push('/library')">📖 全部</button>
       <button @click="router.push('/settings')">⚙️</button>
     </div>
-    <div class="card start">
-      <p class="muted">今天从这里开始</p>
-      <p class="name">《{{ first.title }}》</p>
-      <button class="primary" @click="router.push(`/read/${first.id}`)">🔊 去听一听</button>
-      <button @click="router.push('/library')">📖 全部 {{ poems.length }} 首</button>
+
+    <div class="card">
+      <p class="muted">第 {{ progress.state.day }} 天 · 已学 {{ stats.introduced }}/{{ stats.total }} 首 · 已背熟 {{ stats.mastered }} 首</p>
+      <h2>{{ doneToday && !tasks.length ? '今天读完啦 🎉' : title }}</h2>
+      <p v-if="!tasks.length" class="muted">{{ allIntroduced ? '没有要复习的诗了，明天再来。' : '今天没有任务。' }}</p>
+      <button v-for="t in tasks" :key="t.id" class="task" :class="{ ok: t.reads >= t.times }" @click="router.push(`/read/${t.id}`)">
+        <span class="tag" :class="t.type">{{ TYPE[t.type] }}</span>
+        <span class="t">《{{ t.poem.title }}》</span>
+        <span class="muted">{{ t.poem.author }}</span>
+        <span class="n">{{ t.reads >= t.times ? '✓' : `${Math.min(t.reads, t.times)}/${t.times}` }}</span>
+      </button>
     </div>
   </main>
 </template>
 
 <style scoped>
-.start { text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
-.name { font-size: 44px; margin: 0; }
-.start button { min-width: 280px; }
+h2 { margin: 4px 0 16px; font-size: 30px; }
+.card { display: flex; flex-direction: column; gap: 12px; }
+.task { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 2px solid var(--accent-soft); box-shadow: none; }
+.task.ok { opacity: .55; border-color: var(--ok); }
+.t { font-size: 30px; }
+.n { margin-left: auto; font-size: 24px; }
+.tag { font-size: 18px; padding: 4px 12px; border-radius: 12px; background: var(--accent-soft); }
+.tag.review { background: #e1f0ff; }
+.tag.week { background: #e6f6e8; }
+.topbar { gap: 16px; }
+.topbar h1 { flex: 1; }
 </style>

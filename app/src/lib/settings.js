@@ -7,6 +7,8 @@ export const DEFAULTS = {
   dsVoice: 'stella',
   rate: 0, // 0 slow, 1 normal
   pinyin: true,
+  newPerDay: 1, // new poems a day
+  reviewCap: 4, // most old poems reviewed a day
 }
 
 export const settings = reactive({ ...DEFAULTS })

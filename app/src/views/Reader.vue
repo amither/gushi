@@ -6,6 +6,7 @@ import PinyinLine from '../components/PinyinLine.vue'
 import { createSpeaker } from '../lib/speech.js'
 import { ttsMessage } from '../lib/deepseek.js'
 import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
+import { plan, finishRead, readsOf } from '../lib/progress.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -19,6 +20,15 @@ const RATES = ['慢', '正常']
 const active = ref(-2) // -2 idle, -1 heading, >= 0 line index
 const playing = computed(() => active.value !== -2)
 const notice = ref('')
+const cheer = ref('')
+const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
+
+async function finish() {
+  stopAll()
+  const closed = await finishRead(props.id)
+  cheer.value = closed ? '🎉 今天的诗都读完啦！' : ''
+  if (closed) router.push('/')
+}
 
 const speaker = createSpeaker({
   cloud: () => cloudVoice(),
@@ -48,6 +58,7 @@ onMounted(() => speaker.warm(poem.value))
 watch(() => props.id, () => {
   stopAll()
   notice.value = ''
+  cheer.value = ''
   if (poem.value) speaker.warm(poem.value)
 })
 onBeforeUnmount(stopAll)
@@ -79,6 +90,11 @@ onBeforeUnmount(stopAll)
       </button>
       <button :disabled="!next" @click="go(next)">下一首 →</button>
     </div>
+    <div v-if="task" class="actions">
+      <button class="primary finish" :disabled="readsOf(id) >= task.times" @click="finish">
+        ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
+      </button>
+    </div>
     <p v-if="notice" class="notice center">{{ notice }}</p>
     <p v-if="!speaker.available" class="muted center">这个浏览器不支持朗读。</p>
   </main>
@@ -95,6 +111,7 @@ onBeforeUnmount(stopAll)
 .actions { display: flex; gap: 16px; margin-top: 24px; }
 .actions button { flex: 1; }
 .actions .listen { flex: 2; min-height: 84px; font-size: 30px; }
+.finish { min-height: 84px; font-size: 28px; }
 .center { text-align: center; }
 .notice { color: #d93025; font-size: 20px; }
 </style>
