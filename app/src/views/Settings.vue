@@ -66,6 +66,11 @@ async function clearCache() {
     </div>
 
     <div class="card block">
+      <h2>录音</h2>
+      <button @click="speaker.stop(); router.push('/recordings')">🎙 查看录音</button>
+    </div>
+
+    <div class="card block">
       <h2>每天的量</h2>
       <div class="stepper">
         <span>新诗</span>

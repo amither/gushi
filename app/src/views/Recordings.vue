@@ -35,7 +35,7 @@ onBeforeUnmount(stop)
 <template>
   <main class="page">
     <div class="topbar">
-      <button @click="router.push('/')">← 首页</button>
+      <button @click="router.push('/settings')">← 设置</button>
       <h1>录音</h1>
       <span class="muted">{{ list.length }} 条 · {{ mb }} MB</span>
     </div>

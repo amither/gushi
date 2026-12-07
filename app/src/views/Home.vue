@@ -18,7 +18,6 @@ const allIntroduced = computed(() => stats.value.introduced >= poems.length)
       <h1>⭐ {{ stars }}</h1>
       <span class="muted">🔥 连续 {{ streakDays }} 天</span>
       <button @click="router.push('/library')">📖 全部</button>
-      <button @click="router.push('/recordings')">🎙</button>
       <button @click="router.push('/settings')">⚙️</button>
     </div>
 
