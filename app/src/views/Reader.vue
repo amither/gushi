@@ -6,7 +6,7 @@ import PinyinLine from '../components/PinyinLine.vue'
 import { createSpeaker } from '../lib/speech.js'
 import { ttsMessage } from '../lib/deepseek.js'
 import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
-import { plan, finishRead, readsOf } from '../lib/progress.js'
+import { plan, finishRead, readsOf, stars, streakDays } from '../lib/progress.js'
 import { recorderSupported, startRecording, releaseMic } from '../lib/recorder.js'
 import { saveRecording } from '../lib/recordings.js'
 import { scoreRecording } from '../lib/scorer.js'
@@ -26,7 +26,6 @@ const RATES = ['慢', '正常']
 const active = ref(-2) // -2 idle, -1 heading, >= 0 line index
 const playing = computed(() => active.value !== -2)
 const notice = ref('')
-const cheer = ref('')
 const showGloss = ref(false)
 const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
 
@@ -74,12 +73,23 @@ async function toggleRecord() {
   }
 }
 
+const reward = ref(false) // today's last poem was just read
+
+// One finished read. When this poem has its reads, move on to the next poem
+// of the day; when that was the last task, the day is done: show the stars.
 async function finish() {
   if (recording.value) await toggleRecord()
   stopAll()
-  const closed = await finishRead(props.id)
-  cheer.value = closed ? '🎉 今天的诗都读完啦！' : ''
-  if (closed) router.push('/')
+  const id = props.id
+  const times = task.value.times
+  if (await finishRead(id)) {
+    reward.value = true
+    return
+  }
+  if (readsOf(id) >= times) {
+    const next = plan.value.tasks.find((t) => t.id !== id && readsOf(t.id) < t.times)
+    if (next) router.replace(`/read/${next.id}`)
+  }
 }
 
 const speaker = createSpeaker({
@@ -111,7 +121,6 @@ onMounted(() => speaker.warm(poem.value))
 watch(() => props.id, () => {
   stopAll()
   notice.value = ''
-  cheer.value = ''
   showGloss.value = false
   scoring.value = null
   if (poem.value) speaker.warm(poem.value)
@@ -186,6 +195,15 @@ onBeforeUnmount(() => {
     <p v-if="!speaker.available" class="muted center">这个浏览器不支持朗读。</p>
   </main>
   <main v-else class="page"><p>找不到这首诗。</p><button @click="router.push('/library')">← 目录</button></main>
+  <div v-if="reward" class="reward" @click="router.push('/')">
+    <div class="burst">
+      <div class="big">⭐</div>
+      <h2>今天的诗都读完啦！</h2>
+      <p>获得 1 颗星 · 一共 {{ stars }} 颗</p>
+      <p v-if="streakDays > 1">🔥 连续 {{ streakDays }} 天</p>
+      <button class="primary" @click.stop="router.push('/')">好的</button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
@@ -200,6 +218,13 @@ onBeforeUnmount(() => {
 .actions { display: flex; gap: 16px; margin-top: 24px; }
 .actions button { flex: 1; }
 .actions .listen { flex: 2; min-height: 84px; font-size: 30px; }
+.reward { position: fixed; inset: 0; background: rgba(43,33,24,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.burst { background: var(--card); border-radius: 36px; padding: 40px 56px; text-align: center; animation: pop .5s ease-out; }
+.burst h2 { margin: 8px 0; font-size: 34px; }
+.burst p { font-size: 24px; margin: 6px 0; }
+.big { font-size: 120px; line-height: 1; animation: spin 1s ease-out; }
+@keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes spin { from { transform: rotate(-200deg) scale(.3); } to { transform: rotate(0) scale(1); } }
 .recording { background: #d93025; color: #fff; }
 .rec { margin-top: 16px; }
 .score { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 16px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
