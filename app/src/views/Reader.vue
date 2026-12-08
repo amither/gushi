@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
              for it can't land on the microphone. -->
         <div class="tools" :class="{ single: !drill }">
           <button class="primary listen" :disabled="!speaker.available || !!recording" @click="listen">
-            {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
+            {{ playing ? '⏹ 停止' : '🔊 听一遍' }}
           </button>
           <button v-if="drill" class="rec-btn" :class="{ recording }" :disabled="!canRecord || micDenied" @click="toggleRecord">
             {{ recording ? '⏹ 结束录音' : '🎙 录一遍' }}
