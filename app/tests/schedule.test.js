@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { INTERVALS, newState, todayPlan, recordRead, dayDone, completeDay, summary } from '../src/lib/schedule.js'
+import { INTERVALS, MASTERED_EVERY, newState, todayPlan, recordRead, dayDone, completeDay, summary } from '../src/lib/schedule.js'
 
 const ids = Array.from({ length: 20 }, (_, i) => `p${i + 1}`)
 const opts = { newPerDay: 1, reviewCap: 4 }
@@ -97,11 +97,11 @@ describe('progress', () => {
     expect(due).toBeGreaterThan(1)
   })
 
-  it('masters a poem after the last interval', () => {
+  it('masters a poem after the last interval, then keeps it on the 15-day cycle', () => {
     let s = newState()
     for (let i = 0; i < 90; i++) s = doDay(s, { newPerDay: 1, reviewCap: 9 })
     expect(s.cards.p1.stage).toBe(INTERVALS.length)
-    expect(s.cards.p1.due).toBeNull()
+    expect(s.cards.p1.due).not.toBeNull()
     expect(summary(s, ids.length).mastered).toBeGreaterThan(0)
   })
 })
@@ -114,10 +114,39 @@ describe('marking poems as mastered', () => {
     expect(todayPlan(s, ids, { ...opts, newPerDay: 2 }).tasks.map((t) => t.id)).toEqual(['p3', 'p5'])
   })
 
-  it('never reviews a mastered poem and counts it', () => {
+  it('counts a mastered poem and brings it back on a 15-day cycle', () => {
     const s = setMastered(newState(), ['p1', 'p2'], true)
     expect(summary(s, 20)).toMatchObject({ introduced: 2, mastered: 2 })
-    expect(Object.values(s.cards).every((c) => c.due === null)).toBe(true)
+    expect(s.cards.p1.due).toBe(2) // first day + 1
+    expect(s.cards.p2.due).toBe(3)
+
+    let t = { ...s, day: 2 }
+    const plan = todayPlan(t, ids, { ...opts, reviewCap: 9 })
+    expect(plan.tasks.map((x) => x.id)).toContain('p1')
+    t = completeDay(recordAll(t, plan), ids, { ...opts, reviewCap: 9 })
+    expect(t.cards.p1).toEqual({ stage: INTERVALS.length, due: 2 + MASTERED_EVERY })
+    expect(summary(t, 20).mastered).toBe(2)
+  })
+
+  it('spreads a marked batch over the next 15 days instead of one morning', () => {
+    const s = setMastered(newState(), ids, true)
+    const dues = ids.map((id) => s.cards[id].due)
+    expect(Math.min(...dues)).toBe(2)
+    expect(Math.max(...dues)).toBe(16)
+    for (let day = 2; day <= 16; day++) expect(dues.filter((d) => d === day).length).toBeGreaterThan(0)
+  })
+
+  it('keeps a known poem at the same day when it is marked again', () => {
+    const once = setMastered(newState(), ['p1'], true)
+    const twice = setMastered({ ...once, day: 5 }, ['p1'], true)
+    expect(twice.cards.p1.due).toBe(once.cards.p1.due)
+  })
+
+  it('prefers poems still being learned when the review cap is tight', () => {
+    let s = setMastered(newState(), ['p1', 'p2', 'p3'], true) // known, due day 2..4
+    s = { ...s, day: 2, cards: { ...s.cards, p9: { stage: 0, due: 2 }, p8: { stage: 1, due: 2 } } }
+    const plan = todayPlan(s, [...ids, 'p8', 'p9'], { newPerDay: 0, reviewCap: 2 })
+    expect(plan.tasks.map((t) => t.id)).toEqual(['p8', 'p9'])
   })
 
   it('unmarking makes the poem new again, in book order', () => {
@@ -128,23 +157,26 @@ describe('marking poems as mastered', () => {
   })
 
   it('a poem already being learned can be marked too', () => {
-    let s = doDay(newState()) // p1 introduced
+    let s = doDay(newState()) // p1 introduced on day 1
     s = setMastered(s, ['p1'], true)
-    expect(s.cards.p1.due).toBeNull()
+    expect(s.cards.p1).toEqual({ stage: INTERVALS.length, due: 3 })
     expect(todayPlan(s, ids, opts).tasks.map((t) => t.id)).toEqual(['p2'])
   })
 
-  it('an empty day passes by itself and earns no star; the plan never stalls', () => {
-    const all = setMastered(newState(), ids.slice(0, 19), true) // only p20 left
-    const s = skipIdle(doDay(doDay(all)), ids, opts) // p20 learned day 1, reviewed day 2, next due day 4
-    expect(s.day).toBe(4)
+  it('a day with nothing to read passes by itself and earns no star', () => {
+    // p1..p19 known (due days 2..16); only p20 left to learn
+    const all = setMastered(newState(), ids.slice(0, 19), true)
+    const s = skipIdle(all, ids, { ...opts, newPerDay: 0 }) // nothing new, nothing due on day 1
+    expect(s.day).toBe(2)
     expect(s.skipped).toBe(1)
-    expect(todayPlan(s, ids, opts).tasks.map((t) => t.id)).toEqual(['p20'])
+    expect(todayPlan(s, ids, { ...opts, newPerDay: 0 }).tasks.map((t) => t.id)).toContain('p1')
   })
 
-  it('stops skipping when nothing could ever come due', () => {
+  it('a fully marked list starts reviewing the next day', () => {
     const s = skipIdle(setMastered(newState(), ids, true), ids, opts)
-    expect(s.day).toBe(1)
-    expect(s.skipped).toBe(0)
+    expect(s.day).toBe(2)
+    expect(s.skipped).toBe(1)
+    // 20 marked poems over a 15-day cycle: the first days carry two
+    expect(todayPlan(s, ids, opts).tasks.length).toBe(2)
   })
 })

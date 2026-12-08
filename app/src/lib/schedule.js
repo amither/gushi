@@ -5,6 +5,7 @@
 // (spaced by INTERVALS), at most reviewCap of them, most overdue first. Every
 // 7th day is a read-through of the week's new poems and nothing else.
 export const INTERVALS = [1, 2, 4, 7, 15, 30] // gaps in study days between reviews
+export const MASTERED_EVERY = 15 // a poem the parent marked as known comes back this often
 export const NEW_TIMES = 3
 export const WEEK_LEN = 7
 
@@ -25,9 +26,12 @@ export function todayPlan(state, ids, { newPerDay = 1, reviewCap = 4, newTimes =
     return { kind: 'week', tasks: week }
   }
   const fresh = ids.filter((id) => !state.cards[id]).slice(0, newPerDay).map((id) => ({ id, type: 'new', times: newTimes }))
+  // Poems still being learned go before the ones the parent marked as known,
+  // so a backlog of known poems never crowds out the new learning.
+  const known = ([, c]) => (c.stage >= INTERVALS.length ? 1 : 0)
   const review = Object.entries(state.cards)
     .filter(([, c]) => c.due !== null && c.due <= state.day)
-    .sort((a, b) => a[1].due - b[1].due || ids.indexOf(a[0]) - ids.indexOf(b[0]))
+    .sort((a, b) => known(a) - known(b) || a[1].due - b[1].due || ids.indexOf(a[0]) - ids.indexOf(b[0]))
     .slice(0, reviewCap)
     .map(([id]) => ({ id, type: 'review', times: 1 }))
   return { kind: 'normal', tasks: [...fresh, ...review] }
@@ -53,8 +57,11 @@ export function completeDay(state, ids, opts) {
       intro[t.id] = state.day
       nextNew++
     } else if (t.type === 'review') {
-      const stage = cards[t.id].stage + 1
-      cards[t.id] = { stage, due: stage >= INTERVALS.length ? null : state.day + INTERVALS[stage] }
+      const { stage } = cards[t.id]
+      // A known poem stays known and simply comes round again.
+      cards[t.id] = stage >= INTERVALS.length
+        ? { stage: INTERVALS.length, due: state.day + MASTERED_EVERY }
+        : { stage: stage + 1, due: stage + 1 >= INTERVALS.length ? state.day + MASTERED_EVERY : state.day + INTERVALS[stage + 1] }
     }
   }
   return { ...state, day: state.day + 1, nextNew, cards, intro, reads: {} }
@@ -65,9 +72,14 @@ export function completeDay(state, ids, opts) {
 export function setMastered(state, idList, on) {
   const cards = { ...state.cards }
   const intro = { ...state.intro }
+  // The first reviews are spread over the next days, so marking a whole grade
+  // doesn't make a hundred poems due on one morning.
+  let k = 0
   for (const id of idList) {
-    if (on) cards[id] = { stage: INTERVALS.length, due: null }
-    else {
+    if (on) {
+      if (cards[id]?.stage >= INTERVALS.length) continue // already known: keep its day
+      cards[id] = { stage: INTERVALS.length, due: state.day + 1 + (k++ % MASTERED_EVERY) }
+    } else {
       delete cards[id]
       delete intro[id]
     }
