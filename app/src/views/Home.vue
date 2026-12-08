@@ -29,7 +29,7 @@ const allIntroduced = computed(() => stats.value.introduced >= poems.length)
       <h2>{{ doneToday && !tasks.length ? '今天读完啦 🎉' : title }}</h2>
       <p v-if="!tasks.length" class="muted">{{ allIntroduced ? '没有要复习的诗了，明天再来。' : '今天没有任务。' }}</p>
       <button v-if="nextTask" class="primary start" @click="router.push(`/read/${nextTask.id}`)">
-        {{ started ? '▶ 继续晨读' : '▶ 开始晨读' }}
+        {{ started ? '▶ 继续读' : '▶ 开始读' }}
       </button>
       <button v-for="t in tasks" :key="t.id" class="task" :class="{ ok: t.reads >= t.times }" @click="router.push(`/read/${t.id}`)">
         <span class="tag" :class="t.type">{{ TYPE[t.type] }}</span>

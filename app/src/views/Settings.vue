@@ -7,6 +7,7 @@ import { createSpeaker } from '../lib/speech.js'
 import { ttsCacheStats, clearTtsCache } from '../lib/ttscache.js'
 import { needRefresh, APP_VERSION, checkForUpdate, applyUpdate } from '../lib/sw.js'
 import { updateStatus } from '../lib/version.js'
+import { exportBackup, importBackup } from '../lib/backup.js'
 
 const router = useRouter()
 const key = ref(settings.dsKey)
@@ -50,6 +51,29 @@ async function check() {
   const latest = await checkForUpdate()
   updateText.value = updateStatus({ current: APP_VERSION, latest, needRefresh: needRefresh.value }).text
   checking.value = false
+}
+
+const backupMsg = ref('')
+async function doExport() {
+  const blob = new Blob([JSON.stringify(await exportBackup(), null, 1)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `古诗晨读备份-${new Date().toISOString().slice(0, 10)}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  backupMsg.value = '已导出，请把文件保存好（API 密钥和录音不在备份里）'
+}
+async function doImport(e) {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file || !confirm('用这个备份覆盖现在的进度和设置？')) return
+  try {
+    await importBackup(await file.text())
+    key.value = settings.dsKey
+    backupMsg.value = '已恢复'
+  } catch (err) {
+    backupMsg.value = err.message
+  }
 }
 
 async function clearCache() {
@@ -124,6 +148,16 @@ async function clearCache() {
     </div>
 
     <div class="card block">
+      <h2>备份</h2>
+      <p class="muted">备份学习进度、打卡和设置。换 iPad 或清理浏览器数据前先导出。</p>
+      <div class="row">
+        <button @click="doExport">导出备份</button>
+        <label class="filebtn">导入备份<input type="file" accept=".json,application/json" hidden @change="doImport" /></label>
+      </div>
+      <p v-if="backupMsg" class="status">{{ backupMsg }}</p>
+    </div>
+
+    <div class="card block">
       <h2>应用更新</h2>
       <p class="muted">当前版本 {{ APP_VERSION }}</p>
       <div class="row">
@@ -146,5 +180,6 @@ input { font: inherit; font-size: 22px; padding: 14px 16px; border: 2px solid va
 .stepper b { min-width: 70px; text-align: center; }
 .check { flex-direction: row; align-items: center; gap: 12px; }
 .check input { width: 28px; height: 28px; }
+.filebtn { display: inline-flex; align-items: center; min-height: 64px; padding: 16px 24px; border-radius: 20px; background: var(--card); font-size: 24px; flex-direction: row; width: auto; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
 .status { margin: 0; font-size: 20px; }
 </style>
