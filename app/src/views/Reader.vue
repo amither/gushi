@@ -9,9 +9,8 @@ import { settings, saveSettings, cloudVoice } from '../lib/settings.js'
 import { plan, finishRead, readsOf, stars, streakDays } from '../lib/progress.js'
 import { recorderSupported, startRecording, releaseMic } from '../lib/recorder.js'
 import { saveRecording } from '../lib/recordings.js'
-import { scoreRecording } from '../lib/scorer.js'
+import { enqueueScore, statusOf } from '../lib/scorequeue.js'
 import { tokensFor, marksFor } from '../lib/scoring.js'
-import { messageFor } from '../lib/deepseek.js'
 import { dateKey } from '../lib/streak.js'
 
 const props = defineProps({ id: String })
@@ -30,24 +29,30 @@ const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
 const recording = ref(null) // handle from startRecording
 const micDenied = ref(false)
 const canRecord = recorderSupported()
-// { status: 'scoring' | 'done' | 'error', score?, message? } for the latest recording
-const scoring = ref(null)
-let scoreToken = 0
 const piece = computed(() => ({ subject: 'cn', ...poem.value }))
+// The latest recording of this poem: scoring continues after leaving the page.
+const lastRecId = ref(null)
+const scoring = computed(() => statusOf(lastRecId.value))
 const marks = computed(() =>
-  scoring.value?.status === 'done' ? marksFor(tokensFor(piece.value), scoring.value.score) : {})
+  scoring.value?.status === 'done' && scoring.value.score ? marksFor(tokensFor(piece.value), scoring.value.score) : {})
 
-async function runScore(rec) {
-  const key = settings.dsKey.trim()
-  if (!key || !settings.autoScore) return
-  const my = ++scoreToken
-  scoring.value = { status: 'scoring' }
-  try {
-    const score = await scoreRecording(rec, piece.value, key)
-    if (my === scoreToken) scoring.value = { status: 'done', score }
-  } catch (e) {
-    if (my === scoreToken) scoring.value = { status: 'error', message: messageFor(e) }
+// A recording too small to hold sound (the mic stream can go quiet after audio
+// playback) would only fail later; tell the child to record again.
+const MIN_RECORDING = 2000
+
+function runScore(rec) {
+  lastRecId.value = rec.id
+  if ((rec.blob?.size ?? 0) < MIN_RECORDING) {
+    notice.value = '这段录音没有声音，请再录一遍'
+    return
   }
+  const key = settings.dsKey.trim()
+  if (!key) {
+    notice.value = '还没有填 DeepSeek 密钥，这次只录音不打分'
+    return
+  }
+  if (!settings.autoScore) return
+  enqueueScore(rec, piece.value, key)
 }
 
 async function toggleRecord() {
@@ -60,8 +65,7 @@ async function toggleRecord() {
     return
   }
   stopAll() // the microphone would hear the model reading
-  scoreToken++
-  scoring.value = null
+  lastRecId.value = null
   try {
     recording.value = await startRecording()
     micDenied.value = false
@@ -104,6 +108,7 @@ const speaker = createSpeaker({
 
 function listen() {
   if (playing.value) return stopAll()
+  releaseMic() // switching the audio session can leave the mic stream silent
   notice.value = ''
   speaker.play(poem.value, (i) => (active.value = i))
 }
@@ -112,6 +117,7 @@ function stopAll() {
   active.value = -2
 }
 function hearLine(i) {
+  releaseMic()
   active.value = i
   speaker.playLine(poem.value.lines[i], i, (i2) => (active.value = i2))
 }
@@ -121,15 +127,14 @@ watch(() => props.id, () => {
   stopAll()
   notice.value = ''
   showGloss.value = false
-  scoring.value = null
+  lastRecId.value = null
   if (poem.value) speaker.warm(poem.value)
 })
 // Leaving the poem mid-recording drops it; the microphone is released.
+// Scoring already started keeps going on its own; only an unfinished recording is dropped.
 function discardRecording() {
   const r = recording.value
   recording.value = null
-  scoreToken++
-  scoring.value = null
   r?.stop()
 }
 onBeforeUnmount(() => {

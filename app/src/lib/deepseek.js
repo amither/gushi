@@ -109,6 +109,8 @@ export async function chatJSON(key, messages, { thinking = true, ...opts } = {})
 
 export function messageFor(err) {
   switch (err?.kind) {
+    case 'empty': return '这段录音没有声音，请再录一遍'
+    case 'offline': return '网络连不上，联网后可以在录音里重新打分'
     case 'auth': return '打分密钥不对，请家长在设置里检查'
     case 'balance': return 'DeepSeek 账户余额不足，请家长充值'
     case 'short': return '没听清，再读一遍试试'
