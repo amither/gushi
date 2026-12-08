@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import poems from '../data/poems.json'
 import PinyinLine from '../components/PinyinLine.vue'
 import { createSpeaker } from '../lib/speech.js'
@@ -15,6 +15,7 @@ import { dateKey } from '../lib/streak.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
+const route = useRoute()
 
 const poem = computed(() => poems.find((p) => p.id === props.id))
 const who = computed(() => [poem.value.dynasty, poem.value.author].filter(Boolean).join('·'))
@@ -25,6 +26,9 @@ const playing = computed(() => active.value !== -2)
 const notice = ref('')
 const showGloss = ref(false)
 const task = computed(() => plan.value.tasks.find((t) => t.id === props.id))
+// Reached from today's reading (开始读) rather than picked from the library:
+// recording and scoring belong to the daily reading, not to browsing.
+const drill = computed(() => !!route.query.drill)
 
 const recording = ref(null) // handle from startRecording
 const micDenied = ref(false)
@@ -82,7 +86,7 @@ const reward = ref(false) // today's last poem was just read
 // Straight on to the next study day (a child who knows the poems may do several).
 function again() {
   reward.value = false
-  router.replace(`/read/${plan.value.tasks[0].id}`)
+  router.replace({ path: `/read/${plan.value.tasks[0].id}`, query: route.query })
 }
 
 async function finish() {
@@ -96,7 +100,7 @@ async function finish() {
   }
   if (readsOf(id) >= times) {
     const next = plan.value.tasks.find((t) => t.id !== id && readsOf(t.id) < t.times)
-    if (next) router.replace(`/read/${next.id}`)
+    if (next) router.replace({ path: `/read/${next.id}`, query: route.query })
   }
 }
 
@@ -166,11 +170,11 @@ onBeforeUnmount(() => {
       <div class="side">
         <!-- Reading tools sit together; 读完这遍 is kept apart so a thumb aiming
              for it can't land on the microphone. -->
-        <div class="tools">
+        <div class="tools" :class="{ single: !drill }">
           <button class="primary listen" :disabled="!speaker.available || !!recording" @click="listen">
             {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
           </button>
-          <button class="rec-btn" :class="{ recording }" :disabled="!canRecord || micDenied" @click="toggleRecord">
+          <button v-if="drill" class="rec-btn" :class="{ recording }" :disabled="!canRecord || micDenied" @click="toggleRecord">
             {{ recording ? '⏹ 结束录音' : '🎙 录一遍' }}
           </button>
         </div>
@@ -190,8 +194,10 @@ onBeforeUnmount(() => {
           <button v-if="task" class="finish" :disabled="readsOf(id) >= task.times" @click="finish">
             ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
           </button>
-          <p v-if="micDenied" class="notice">没有麦克风权限，请家长在 iPad 设置里允许。</p>
-          <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
+          <template v-if="drill">
+            <p v-if="micDenied" class="notice">没有麦克风权限，请家长在 iPad 设置里允许。</p>
+            <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
+          </template>
           <p v-if="notice" class="notice">{{ notice }}</p>
           <p v-if="!speaker.available" class="muted">这个浏览器不支持朗读。</p>
           <button class="gloss-btn" @click="showGloss = true">释义</button>
@@ -232,6 +238,7 @@ onBeforeUnmount(() => {
 .side { display: flex; flex-direction: column; gap: 16px; }
 .side button { width: 100%; touch-action: manipulation; }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tools.single { grid-template-columns: 1fr; }
 .listen { min-height: 84px; font-size: 28px; }
 /* Recording is outlined until it runs, so the idle state can't be misread as
    读完这遍 and a running recording is unmistakable. */
