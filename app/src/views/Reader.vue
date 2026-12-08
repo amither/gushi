@@ -164,12 +164,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="side">
-        <button class="primary listen" :disabled="!speaker.available" @click="listen">
-          {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
-        </button>
-        <button :disabled="!canRecord || micDenied" :class="{ recording }" @click="toggleRecord">
-          {{ recording ? '⏺ 录音中…点击结束' : '🎙 录一遍' }}
-        </button>
+        <!-- Reading tools sit together; 读完这遍 is kept apart so a thumb aiming
+             for it can't land on the microphone. -->
+        <div class="tools">
+          <button class="primary listen" :disabled="!speaker.available || !!recording" @click="listen">
+            {{ playing ? '⏹ 停止' : '🔊 先听一遍' }}
+          </button>
+          <button class="rec-btn" :class="{ recording }" :disabled="!canRecord || micDenied" @click="toggleRecord">
+            {{ recording ? '⏹ 结束录音' : '🎙 录一遍' }}
+          </button>
+        </div>
+
         <div v-if="scoring" class="score" :class="scoring.status">
           <template v-if="scoring.status === 'scoring'">打分中…</template>
           <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
@@ -180,14 +185,17 @@ onBeforeUnmount(() => {
             <div v-if="scoring.score.comment" class="comment">{{ scoring.score.comment }}</div>
           </template>
         </div>
-        <button v-if="task" class="primary finish" :disabled="readsOf(id) >= task.times" @click="finish">
-          ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
-        </button>
-        <p v-if="micDenied" class="notice">没有麦克风权限，请家长在 iPad 设置里允许。</p>
-        <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
-        <p v-if="notice" class="notice">{{ notice }}</p>
-        <p v-if="!speaker.available" class="muted">这个浏览器不支持朗读。</p>
-        <button class="gloss-btn" @click="showGloss = true">释义</button>
+
+        <div class="finish-zone">
+          <button v-if="task" class="finish" :disabled="readsOf(id) >= task.times" @click="finish">
+            ✓ 读完这遍（{{ Math.min(readsOf(id), task.times) }}/{{ task.times }}）
+          </button>
+          <p v-if="micDenied" class="notice">没有麦克风权限，请家长在 iPad 设置里允许。</p>
+          <p v-else-if="!canRecord" class="muted">这个浏览器不能录音。</p>
+          <p v-if="notice" class="notice">{{ notice }}</p>
+          <p v-if="!speaker.available" class="muted">这个浏览器不支持朗读。</p>
+          <button class="gloss-btn" @click="showGloss = true">释义</button>
+        </div>
       </div>
     </div>
 
@@ -215,32 +223,47 @@ onBeforeUnmount(() => {
 .topbar { margin-bottom: 8px; }
 .topbar h1 { font-size: 22px; font-weight: 500; }
 .layout { display: grid; gap: 14px; grid-template-columns: 1fr; }
-/* Font size shrinks with the number of lines so the poem never needs scrolling:
-   the height left after the page chrome is shared among the lines. */
+/* The font shrinks with the number of lines so the poem fits without scrolling. */
 .poem { --reserve: 560px; --fs: min(48px, calc((100dvh - var(--reserve)) / (var(--n) * 1.9))); padding: 16px 20px; }
 .title { margin: 0; text-align: center; font-size: 36px; padding: 2px 16px; border-radius: 16px; transition: background .2s; }
 .title.active { background: var(--accent-soft); }
 .who { text-align: center; color: var(--muted); font-size: 22px; margin: 2px 0 8px; min-height: 1em; }
-.side { display: flex; flex-direction: column; gap: 12px; }
-.side button { width: 100%; }
-.listen { min-height: 84px; font-size: 30px; }
-.finish { min-height: 84px; font-size: 28px; }
+
+.side { display: flex; flex-direction: column; gap: 16px; }
+.side button { width: 100%; touch-action: manipulation; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.listen { min-height: 84px; font-size: 28px; }
+/* Recording is outlined until it runs, so the idle state can't be misread as
+   读完这遍 and a running recording is unmistakable. */
+.rec-btn { min-height: 84px; font-size: 26px; background: var(--card); color: #c62f26; border: 2px solid #efb4ae; box-shadow: none; }
+.rec-btn.recording { background: #d93025; color: #fff; border-color: #d93025; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .75; } }
+
+.finish-zone { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 18px; border-top: 1px dashed #e6d8c4; }
+.finish-zone:empty { display: none; }
+.finish { min-height: 88px; font-size: 28px; background: var(--ok); color: #fff; }
+.finish:disabled { background: var(--ok); }
 .side p { margin: 0; text-align: center; }
+
 @media (orientation: landscape) {
   .layout { grid-template-columns: 1fr 300px; align-items: start; }
   .poem { --reserve: 250px; }
+  .tools { grid-template-columns: 1fr; }
+  /* 读完这遍 stays at the bottom of the column, far from the tools. */
+  .finish-zone { margin-top: auto; }
 }
+
 .gloss-pop { position: fixed; inset: 0; background: rgba(43,33,24,.5); display: flex; align-items: center; justify-content: center; z-index: 5; padding: 32px; }
 .gloss { font-size: 28px; line-height: 1.7; margin: 0; padding: 28px 32px; background: var(--card); border-radius: 28px; max-width: 760px; }
 .close { display: block; font-size: 16px; margin-top: 12px; text-align: right; }
 .gloss-btn { min-height: 0; padding: 4px 8px; background: none; box-shadow: none; font-size: 16px; color: var(--muted); align-self: flex-end; }
 .notice { color: #d93025; font-size: 20px; }
-.recording { background: #d93025; color: #fff; }
 .score { background: var(--card); border-radius: 20px; padding: 12px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
 .score.scoring { color: var(--muted); }
 .score .stars { font-size: 30px; }
 .score .num { font-size: 28px; font-weight: 700; color: var(--accent); }
 .score .comment { font-size: 20px; margin-top: 6px; }
+
 .reward { position: fixed; inset: 0; background: rgba(43,33,24,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .burst { background: var(--card); border-radius: 36px; padding: 40px 56px; text-align: center; animation: pop .5s ease-out; }
 .burst h2 { margin: 8px 0; font-size: 34px; }
@@ -249,14 +272,4 @@ onBeforeUnmount(() => {
 .big { font-size: 120px; line-height: 1; animation: spin 1s ease-out; }
 @keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spin { from { transform: rotate(-200deg) scale(.3); } to { transform: rotate(0) scale(1); } }
-.recording { background: #d93025; color: #fff; }
-.rec { margin-top: 16px; }
-.score { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 16px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
-.score.scoring { color: var(--muted); }
-.score .stars { font-size: 34px; }
-.score .num { font-size: 30px; font-weight: 700; color: var(--accent); }
-.score .comment { font-size: 20px; margin-top: 6px; }
-.finish { min-height: 84px; font-size: 28px; }
-.center { text-align: center; }
-.notice { color: #d93025; font-size: 20px; }
 </style>
