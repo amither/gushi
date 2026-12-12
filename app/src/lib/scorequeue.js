@@ -39,7 +39,7 @@ export async function enqueueScore(rec, piece, key, { score = scoreRecording, ..
     const result = await withRetry(() => score(rec, piece, key), opts)
     set({ status: 'done', score: result })
   } catch (e) {
-    set({ status: 'error', message: messageFor(e), kind: e?.kind })
+    set({ status: 'error', message: messageFor(e), kind: e?.kind, detail: e?.message ?? String(e) })
   } finally {
     running.delete(id)
   }

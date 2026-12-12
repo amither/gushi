@@ -90,13 +90,11 @@ export async function scoreRecording(rec, piece, key, deps = {}) {
     toWav = blobToWav, asr = transcribe, chat = chatJSON, referenceSeconds: refSecs = referenceSeconds,
     mode = 'fast',
   } = deps
-  // A cut-off recording (e.g. the microphone stream went quiet after audio
-  // playback) can't be decoded; say so instead of failing obscurely.
   let wav, seconds
   try {
     ;({ wav, seconds } = await toWav(rec.blob))
   } catch (e) {
-    throw new ScoringError('empty', `录音读不出来：${e?.message ?? e}`)
+    throw new ScoringError('decode', e?.message || e?.name || String(e))
   }
   if (!(seconds >= 1)) throw new ScoringError('short', '录音太短')
   const tokens = tokensFor(piece)

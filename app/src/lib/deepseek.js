@@ -110,10 +110,14 @@ export async function chatJSON(key, messages, { thinking = true, ...opts } = {})
 export function messageFor(err) {
   switch (err?.kind) {
     case 'empty': return '这段录音没有声音，请再录一遍'
-    case 'offline': return '网络连不上，联网后可以在录音里重新打分'
+    case 'decode': return '这段录音在 iPad 上读不出来，请再录一遍'
     case 'auth': return '打分密钥不对，请家长在设置里检查'
     case 'balance': return 'DeepSeek 账户余额不足，请家长充值'
     case 'short': return '没听清，再读一遍试试'
+    case 'bad': return '打分结果不完整，可以在录音里重新打分'
+    case 'timeout': return '打分等太久了，可以在录音里重新打分'
+    case 'network': return '网络连不上，联网后可以在录音里重新打分'
+    case 'server': return 'DeepSeek 现在忙，可以稍后在录音里重新打分'
     default: return '这次没打成分，可以在录音里重新打分'
   }
 }

@@ -51,7 +51,14 @@ export async function blobToWav(blob, rate = 16000) {
   // An offline context decodes without touching the audio hardware or session.
   const Ctx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext
   const ctx = new Ctx(1, 1, rate)
-  const audio = await ctx.decodeAudioData(await blob.arrayBuffer())
+  const buf = await blob.arrayBuffer()
+  // Older Safari only has the callback form, and may detach the buffer on a
+  // failed try, so hand each attempt its own copy.
+  const decode = (b) => new Promise((resolve, reject) => {
+    const p = ctx.decodeAudioData(b, resolve, reject)
+    p?.then?.(resolve, reject)
+  })
+  const audio = await decode(buf.slice(0))
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i))
   const samples = resample(mixdown(channels), audio.sampleRate, rate)
   return { wav: new Blob([encodeWav(samples, rate)], { type: 'audio/wav' }), seconds: audio.duration }

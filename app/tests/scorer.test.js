@@ -176,3 +176,11 @@ test('fast: when the model forgives every doubtful word the comment is the flawl
     asr: async () => ({ text: '鹅鹅鹅哭项向天歌', durationMs: 7000 }), chat }))
   expect(s).toMatchObject({ wrong: [], missed: [], forgiven: [3], comment: '读得真棒，一个字都没读错！' })
 })
+
+test('a recording that cannot be decoded is reported as such, with the reason', async () => {
+  const { scoreRecording } = await import('../src/lib/scorer.js')
+  const toWav = async () => { throw new Error('EncodingError') }
+  const err = await scoreRecording({ blob: new Blob(['x']) }, { subject: 'cn', title: 't', lines: ['床前明月光，'] }, 'k', { toWav }).catch((e) => e)
+  expect(err.kind).toBe('decode')
+  expect(err.message).toBe('EncodingError')
+})

@@ -65,7 +65,8 @@ onBeforeUnmount(stop)
         <span class="muted">{{ r.durationSec }} 秒</span>
         <span v-if="status(r)?.status === 'scoring'" class="muted">打分中…</span>
         <span v-else-if="status(r)?.status === 'done'" class="score">{{ '⭐'.repeat(status(r).score.stars) }} {{ status(r).score.score }} 分</span>
-        <button v-else class="small" @click="rescore(r)">{{ status(r)?.status === 'error' ? '重新打分' : '打分' }}</button>
+        <span v-if="status(r)?.status === 'error'" class="muted detail">{{ status(r).kind }}：{{ status(r).detail }}</span>
+        <button v-if="!['scoring', 'done'].includes(status(r)?.status)" class="small" @click="rescore(r)">{{ status(r)?.status === 'error' ? '重新打分' : '打分' }}</button>
         <button class="del" @click="remove(r)">🗑</button>
       </div>
     </section>
@@ -77,6 +78,7 @@ h2 { font-size: 24px; margin: 24px 0 8px; }
 .row { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; padding: 14px 18px; }
 .t { font-size: 26px; flex: 1; }
 .score { font-size: 22px; }
+.detail { font-size: 14px; max-width: 280px; word-break: break-all; }
 .small { min-height: 48px; font-size: 18px; padding: 6px 16px; }
 .notice { color: #d93025; }
 </style>

@@ -181,7 +181,10 @@ onBeforeUnmount(() => {
 
         <div v-if="scoring" class="score" :class="scoring.status">
           <template v-if="scoring.status === 'scoring'">打分中…</template>
-          <template v-else-if="scoring.status === 'error'">{{ scoring.message }}</template>
+          <template v-else-if="scoring.status === 'error'">
+            {{ scoring.message }}
+            <small class="detail">（{{ scoring.kind || 'error' }}：{{ scoring.detail }}）</small>
+          </template>
           <template v-else>
             <div class="stars">{{ scoring.score.stars ? '⭐'.repeat(scoring.score.stars) : '再试一次也很棒' }}</div>
             <div class="num">{{ scoring.score.score }} 分</div>
@@ -266,6 +269,7 @@ onBeforeUnmount(() => {
 .gloss-btn { min-height: 0; padding: 4px 8px; background: none; box-shadow: none; font-size: 16px; color: var(--muted); align-self: flex-end; }
 .notice { color: #d93025; font-size: 20px; }
 .score { background: var(--card); border-radius: 20px; padding: 12px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.detail { display: block; font-size: 14px; color: var(--muted); word-break: break-all; margin-top: 4px; }
 .score.scoring { color: var(--muted); }
 .score .stars { font-size: 30px; }
 .score .num { font-size: 28px; font-weight: 700; color: var(--accent); }
