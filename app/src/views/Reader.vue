@@ -44,7 +44,15 @@ const marks = computed(() =>
 // playback) would only fail later; tell the child to record again.
 const MIN_RECORDING = 2000
 
+// The recording just made, kept so a failed score can be tried again in place.
+let lastRec = null
+const canRescore = computed(() => !!lastRec && lastRecId.value === lastRec.id)
+function rescore() {
+  if (lastRec) runScore(lastRec)
+}
+
 function runScore(rec) {
+  lastRec = rec
   lastRecId.value = rec.id
   if ((rec.blob?.size ?? 0) < MIN_RECORDING) {
     notice.value = '这段录音没有声音，请再录一遍'
@@ -184,6 +192,7 @@ onBeforeUnmount(() => {
           <template v-else-if="scoring.status === 'error'">
             {{ scoring.message }}
             <small class="detail">（{{ scoring.kind || 'error' }}：{{ scoring.detail }}）</small>
+            <button v-if="canRescore" class="retry" @click="rescore">🔄 重新打分</button>
           </template>
           <template v-else>
             <div class="stars">{{ scoring.score.stars ? '⭐'.repeat(scoring.score.stars) : '再试一次也很棒' }}</div>
@@ -269,6 +278,7 @@ onBeforeUnmount(() => {
 .gloss-btn { min-height: 0; padding: 4px 8px; background: none; box-shadow: none; font-size: 16px; color: var(--muted); align-self: flex-end; }
 .notice { color: #d93025; font-size: 20px; }
 .score { background: var(--card); border-radius: 20px; padding: 12px; text-align: center; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.retry { min-height: 56px; font-size: 22px; margin-top: 10px; background: var(--accent); color: #fff; }
 .detail { display: block; font-size: 14px; color: var(--muted); word-break: break-all; margin-top: 4px; }
 .score.scoring { color: var(--muted); }
 .score .stars { font-size: 30px; }
