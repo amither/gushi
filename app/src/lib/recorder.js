@@ -2,31 +2,19 @@ export function recorderSupported() {
   return typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 }
 
-// iOS asks for microphone permission on every getUserMedia() call, so the
-// stream is kept between recordings and reused: a reading session (several
-// pieces, several rounds each) then prompts once instead of once per round.
-// It is released after a quiet period, when the page is hidden, or on demand,
-// so the microphone indicator doesn't stay on.
-const IDLE_MS = 3 * 60 * 1000
+// The microphone stream is released as soon as a recording stops: iOS shows an
+// orange indicator in the status bar for as long as the stream is open.
+const TIMESLICE_MS = 1000 // collect audio while recording, so a lost stop event loses nothing
+const STOP_TIMEOUT_MS = 1500 // iOS Safari sometimes never fires onstop
 
 let shared = null // the open microphone stream
-let idleTimer = null
 let active = 0 // recordings in progress
 
 const isLive = (stream) => stream.getTracks().every((t) => t.readyState === 'live')
 
 export function releaseMic() {
-  clearTimeout(idleTimer)
-  idleTimer = null
   shared?.getTracks().forEach((t) => t.stop())
   shared = null
-}
-
-function scheduleRelease() {
-  clearTimeout(idleTimer)
-  idleTimer = setTimeout(() => {
-    if (!active) releaseMic()
-  }, IDLE_MS)
 }
 
 async function micStream() {
@@ -43,11 +31,11 @@ if (typeof document !== 'undefined') {
   })
 }
 
-// Resolves to a handle whose stop() resolves to { blob, durationSec }; calling
-// stop() again returns the same result. Rejects (NotAllowedError) if the
-// microphone permission is denied.
+// Resolves to a handle whose stop() always resolves to { blob, durationSec }
+// within a moment, even if the browser never reports the stop; calling stop()
+// again returns the same result. Rejects (NotAllowedError) if the microphone
+// permission is denied.
 export async function startRecording() {
-  clearTimeout(idleTimer)
   active++
   let stream
   let rec
@@ -57,29 +45,52 @@ export async function startRecording() {
     rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
   } catch (e) {
     active--
-    if (stream) releaseMic()
+    releaseMic()
     throw e
   }
   const chunks = []
   const started = Date.now()
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-  rec.start()
-  let result = null
-  const finish = (resolve) => {
+  let done = false
+  let resolveResult
+  let timer = null
+  const result = new Promise((resolve) => { resolveResult = resolve })
+  // Once only, however the recording ends (normal stop, system interruption,
+  // error, or the timeout below). Lets the microphone go so iOS stops showing
+  // the recording indicator.
+  const finish = () => {
+    if (done) return
+    done = true
+    clearTimeout(timer)
     active--
-    scheduleRelease()
-    resolve({
+    if (!active) releaseMic()
+    resolveResult({
       blob: new Blob(chunks, { type: rec.mimeType }),
       durationSec: Math.max(1, Math.round((Date.now() - started) / 1000)),
     })
   }
+  rec.onstop = finish
+  rec.onerror = finish
+  try {
+    rec.start(TIMESLICE_MS)
+  } catch (e) {
+    active--
+    releaseMic()
+    throw e
+  }
   return {
     stop: () => {
-      result ??= new Promise((resolve) => {
-        if (rec.state === 'inactive') return finish(resolve)
-        rec.onstop = () => finish(resolve)
-        rec.stop()
-      })
+      if (!done) {
+        try {
+          if (rec.state === 'inactive') finish()
+          else rec.stop()
+        } catch {
+          finish() // e.g. InvalidStateError: the recorder already stopped
+        }
+        // onstop usually fires right away; if iOS drops it, finish with what
+        // was collected rather than leaving the button and mic stuck.
+        if (!done) timer = setTimeout(finish, STOP_TIMEOUT_MS)
+      }
       return result
     },
   }

@@ -2,16 +2,20 @@ import { test, expect, vi, beforeEach, afterEach } from 'vitest'
 
 class FakeRecorder {
   static isTypeSupported(t) { return t === 'audio/mp4' }
+  static impl = {} // per-test overrides: { silentStop: true, stopThrows: true, startArgs }
   constructor(stream, opts) {
     this.stream = stream
     this.mimeType = opts?.mimeType ?? ''
     this.state = 'inactive'
+    this.startArgs = []
+    ;(FakeRecorder.instances ??= []).push(this)
   }
-  start() { this.state = 'recording' }
+  start(...args) { this.state = 'recording'; this.startArgs = args }
   stop() {
+    if (FakeRecorder.impl.stopThrows) throw Object.assign(new Error('bad state'), { name: 'InvalidStateError' })
     this.state = 'inactive'
     this.ondataavailable?.({ data: new Blob(['x']) })
-    this.onstop?.()
+    if (!FakeRecorder.impl.silentStop) this.onstop?.()
   }
 }
 
@@ -43,44 +47,34 @@ async function setup({ deny = false } = {}) {
 
 const live = (s) => s.tracks.every((t) => t.readyState === 'live')
 
-beforeEach(() => { vi.useFakeTimers() })
+beforeEach(() => { vi.useFakeTimers(); FakeRecorder.impl = {} })
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-test('consecutive recordings share one microphone stream (one permission prompt)', async () => {
-  const { startRecording, gum, streams } = await setup()
-  const a = await startRecording()
-  const first = await a.stop()
-  expect(first.blob.type).toBe('audio/mp4')
-  const b = await startRecording()
-  await b.stop()
-  const c = await startRecording()
-  await c.stop()
-  expect(gum).toHaveBeenCalledTimes(1)
-  expect(live(streams[0])).toBe(true) // kept open between recordings
+test('the microphone is released as soon as a recording stops (iOS indicator goes off)', async () => {
+  const { startRecording, streams } = await setup()
+  const rec = await startRecording()
+  expect(live(streams[0])).toBe(true)
+  await rec.stop()
+  expect(live(streams[0])).toBe(false)
 })
 
-test('the stream is released after the idle period, and asked for again next time', async () => {
+test('each recording asks for a fresh stream', async () => {
   const { startRecording, gum, streams } = await setup()
   await (await startRecording()).stop()
-  vi.advanceTimersByTime(3 * 60 * 1000 - 1)
-  expect(live(streams[0])).toBe(true)
-  vi.advanceTimersByTime(2)
-  expect(live(streams[0])).toBe(false)
   await (await startRecording()).stop()
   expect(gum).toHaveBeenCalledTimes(2)
+  expect(live(streams[0])).toBe(false)
+  expect(live(streams[1])).toBe(false)
 })
 
-test('recording again inside the idle window restarts the countdown', async () => {
-  const { startRecording, gum, streams } = await setup()
-  await (await startRecording()).stop()
-  vi.advanceTimersByTime(2 * 60 * 1000)
-  await (await startRecording()).stop()
-  vi.advanceTimersByTime(2 * 60 * 1000)
-  expect(live(streams[0])).toBe(true)
-  expect(gum).toHaveBeenCalledTimes(1)
+test('recording starts with a timeslice so audio is kept if stopping never reports back', async () => {
+  const { startRecording } = await setup()
+  FakeRecorder.instances = []
+  await startRecording()
+  expect(FakeRecorder.instances.at(-1).startArgs[0]).toBeGreaterThan(0)
 })
 
 test('a stream the system ended (call, background) is replaced', async () => {
@@ -89,7 +83,7 @@ test('a stream the system ended (call, background) is replaced', async () => {
   streams[0].tracks[0].readyState = 'ended'
   await (await startRecording()).stop()
   expect(gum).toHaveBeenCalledTimes(2)
-  expect(live(streams[1])).toBe(true)
+  expect(live(streams[1])).toBe(false)
 })
 
 test('permission denied rejects and is retried next time', async () => {
@@ -106,14 +100,12 @@ test('releaseMic stops the microphone at once', async () => {
   expect(live(streams[0])).toBe(false)
 })
 
-test('hiding the page releases the microphone, but never during a recording', async () => {
+test('hiding the page never releases the microphone during a recording', async () => {
   const { startRecording, hide, streams } = await setup()
   const rec = await startRecording()
   hide()
   expect(live(streams[0])).toBe(true)
   await rec.stop()
-  expect(live(streams[0])).toBe(true)
-  hide()
   expect(live(streams[0])).toBe(false)
 })
 
@@ -122,4 +114,38 @@ test('stop() can be called twice and returns the same recording', async () => {
   const rec = await startRecording()
   const [a, b] = await Promise.all([rec.stop(), rec.stop()])
   expect(a).toBe(b)
+})
+
+test('stop() still resolves with the audio collected so far if the stop event never fires', async () => {
+  const { startRecording, streams } = await setup()
+  const rec = await startRecording()
+  FakeRecorder.impl.silentStop = true // iOS Safari after an audio interruption
+  const r = rec.stop()
+  let done = false
+  r.then(() => { done = true })
+  await Promise.resolve()
+  expect(done).toBe(false)
+  vi.advanceTimersByTime(2000)
+  const result = await r
+  expect(result.blob.size).toBeGreaterThan(0) // the ondataavailable chunk
+  expect(live(streams[0])).toBe(false) // and the microphone is let go
+})
+
+test('stop() resolves and releases the microphone even if the recorder throws on stop', async () => {
+  const { startRecording, streams } = await setup()
+  const rec = await startRecording()
+  FakeRecorder.impl.stopThrows = true
+  const result = await rec.stop()
+  expect(result.blob.type).toBe('audio/mp4')
+  expect(live(streams[0])).toBe(false)
+})
+
+test('a recorder that stopped by itself resolves without waiting', async () => {
+  const { startRecording, streams } = await setup()
+  const rec = await startRecording()
+  const inst = FakeRecorder.instances.at(-1)
+  inst.state = 'inactive' // the system interrupted it
+  const result = await rec.stop()
+  expect(result.blob).toBeDefined()
+  expect(live(streams[0])).toBe(false)
 })

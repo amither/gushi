@@ -67,15 +67,33 @@ function runScore(rec) {
   enqueueScore(rec, piece.value, key)
 }
 
+// Stopping saves the recording and scores it. `stopping` makes a second tap
+// on 结束录音 wait for the first instead of saving the same reading twice.
+let stopping = null
+function stopRecording() {
+  if (stopping) return stopping
+  const handle = recording.value
+  if (!handle) return Promise.resolve()
+  stopping = (async () => {
+    try {
+      const { blob, durationSec } = await handle.stop()
+      recording.value = null
+      const rec = { date: dateKey(), poemId: poem.value.id, title: poem.value.title, blob, durationSec, at: Date.now() }
+      rec.id = await saveRecording(rec)
+      runScore(rec)
+    } catch {
+      recording.value = null
+      notice.value = '录音保存失败，请再试一次'
+    } finally {
+      stopping = null
+    }
+  })()
+  return stopping
+}
+
 async function toggleRecord() {
-  if (recording.value) {
-    const { blob, durationSec } = await recording.value.stop()
-    recording.value = null
-    const rec = { date: dateKey(), poemId: poem.value.id, title: poem.value.title, blob, durationSec, at: Date.now() }
-    rec.id = await saveRecording(rec)
-    runScore(rec)
-    return
-  }
+  if (recording.value) return stopRecording()
+  if (stopping) return stopping
   stopAll() // the microphone would hear the model reading
   lastRecId.value = null
   try {
@@ -98,7 +116,7 @@ function again() {
 }
 
 async function finish() {
-  if (recording.value) await toggleRecord()
+  if (recording.value || stopping) await stopRecording()
   stopAll()
   const id = props.id
   const times = task.value.times
