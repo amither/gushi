@@ -79,3 +79,22 @@ export function fixWavHeader(buf) {
   }
   return buf
 }
+
+// Length in seconds of our own 16 kHz mono WAV, or null if it is not one.
+export function wavSeconds(blob) {
+  return blob.arrayBuffer().then((buf) => {
+    if (buf.byteLength < 44) return null
+    const v = new DataView(buf)
+    const tag = (o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3))
+    if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null
+    let rate = 0
+    for (let o = 12; o + 8 <= buf.byteLength; ) {
+      const id = tag(o)
+      const size = v.getUint32(o + 4, true)
+      if (id === 'fmt ') rate = v.getUint32(o + 12, true) // sample rate, after format and channels
+      if (id === 'data') return rate ? size / (rate * 2) : null
+      o += 8 + size + (size % 2)
+    }
+    return null
+  })
+}

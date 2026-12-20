@@ -33,16 +33,17 @@ const drill = computed(() => !!route.query.drill)
 const recording = ref(null) // handle from startRecording
 const micDenied = ref(false)
 const canRecord = recorderSupported()
+const level = ref(0) // microphone loudness while recording, 0..1
+let levelTimer = null
+// takeRef keeps what a take is for, so a take left unfinished still gets saved
+// for the right poem.
+let takeRef = null
 const piece = computed(() => ({ subject: 'cn', ...poem.value }))
 // The latest recording of this poem: scoring continues after leaving the page.
 const lastRecId = ref(null)
 const scoring = computed(() => statusOf(lastRecId.value))
 const marks = computed(() =>
   scoring.value?.status === 'done' && scoring.value.score ? marksFor(tokensFor(piece.value), scoring.value.score) : {})
-
-// A recording too small to hold sound (the mic stream can go quiet after audio
-// playback) would only fail later; tell the child to record again.
-const MIN_RECORDING = 2000
 
 // The recording just made, kept so a failed score can be tried again in place.
 let lastRec = null
@@ -54,10 +55,6 @@ function rescore() {
 function runScore(rec) {
   lastRec = rec
   lastRecId.value = rec.id
-  if ((rec.blob?.size ?? 0) < MIN_RECORDING) {
-    notice.value = '这段录音没有声音，请再录一遍'
-    return
-  }
   const key = settings.dsKey.trim()
   if (!key) {
     notice.value = '还没有填 DeepSeek 密钥，这次只录音不打分'
@@ -76,9 +73,18 @@ function stopRecording() {
   if (!handle) return Promise.resolve()
   stopping = (async () => {
     try {
-      const { blob, durationSec } = await handle.stop()
+      const { blob, durationSec, silent } = await handle.stop()
       recording.value = null
-      const rec = { date: dateKey(), poemId: poem.value.id, title: poem.value.title, blob, durationSec, at: Date.now() }
+      level.value = 0
+      clearInterval(levelTimer)
+      if (silent) {
+        // Nothing was picked up: don't pretend we recorded something.
+        lastRecId.value = null
+        notice.value = '这次没有录到声音，请再录一遍'
+        return
+      }
+      notice.value = ''
+      const rec = { ...takeRef, blob, durationSec, at: Date.now() }
       rec.id = await saveRecording(rec)
       runScore(rec)
     } catch {
@@ -96,9 +102,16 @@ async function toggleRecord() {
   if (stopping) return stopping
   stopAll() // the microphone would hear the model reading
   lastRecId.value = null
+  notice.value = ''
+  level.value = 0
   try {
-    recording.value = await startRecording()
+    const handle = await startRecording({ onLevel: (v) => { level.value = v } })
+    takeRef = { date: dateKey(), poemId: poem.value.id, title: poem.value.title }
+    recording.value = handle
     micDenied.value = false
+    // The level only moves while blocks arrive; fade it out if they stop.
+    clearInterval(levelTimer)
+    levelTimer = setInterval(() => { level.value = level.value * 0.6 }, 120)
   } catch (e) {
     if (e?.name === 'NotAllowedError') micDenied.value = true
     else notice.value = '录音启动失败，请再试一次'
@@ -160,17 +173,25 @@ watch(() => props.id, () => {
   lastRecId.value = null
   if (poem.value) speaker.warm(poem.value)
 })
-// Leaving the poem mid-recording drops it; the microphone is released.
-// Scoring already started keeps going on its own; only an unfinished recording is dropped.
-function discardRecording() {
-  const r = recording.value
+// Leaving the poem mid-recording keeps what was already read, saved without
+// scoring (it can be scored later from Settings → 录音). A finished recording
+// or a score already started keeps going on its own.
+function keepUnfinishedTake() {
+  const handle = recording.value
+  const meta = takeRef
   recording.value = null
-  r?.stop()
+  clearInterval(levelTimer)
+  level.value = 0
+  if (!handle) return Promise.resolve()
+  return handle.stop()
+    .then(({ blob, durationSec, silent }) => {
+      if (meta && !silent) return saveRecording({ ...meta, blob, durationSec, at: Date.now() })
+    })
+    .catch(() => {})
 }
 onBeforeUnmount(() => {
   stopAll()
-  discardRecording()
-  releaseMic()
+  keepUnfinishedTake().finally(releaseMic)
 })
 </script>
 
@@ -203,6 +224,12 @@ onBeforeUnmount(() => {
           <button v-if="drill" class="rec-btn" :class="{ recording }" :disabled="!canRecord || micDenied" @click="toggleRecord">
             {{ recording ? '⏹ 结束录音' : '🎙 录一遍' }}
           </button>
+        </div>
+
+        <div v-if="recording" class="rec-live">
+          <span class="rec-dot">●</span> 正在录音…
+          <span class="meter"><i :style="{ width: Math.round(level * 100) + '%' }" /></span>
+          <span v-if="recording.metered === false" class="muted">（录完才知道有没有声音）</span>
         </div>
 
         <div v-if="scoring" class="score" :class="scoring.status">
@@ -272,6 +299,10 @@ onBeforeUnmount(() => {
 .listen { min-height: 84px; font-size: 28px; }
 /* Recording is outlined until it runs, so the idle state can't be misread as
    读完这遍 and a running recording is unmistakable. */
+.rec-live { display: flex; align-items: center; gap: 10px; font-size: 20px; color: #c62f26; }
+.rec-dot { animation: pulse 1.2s ease-in-out infinite; }
+.meter { flex: 1; height: 14px; border-radius: 7px; background: #f6e2df; overflow: hidden; }
+.meter i { display: block; height: 100%; background: #d93025; border-radius: 7px; transition: width .12s; }
 .rec-btn { min-height: 84px; font-size: 26px; background: var(--card); color: #c62f26; border: 2px solid #efb4ae; box-shadow: none; }
 .rec-btn.recording { background: #d93025; color: #fff; border-color: #d93025; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .75; } }

@@ -6,7 +6,7 @@ import {
 } from './scoring.js'
 import { heardTokens, alignTokens } from './align.js'
 import { transcribe, chatJSON, ScoringError } from './deepseek.js'
-import { blobToWav } from './wav.js'
+import { blobToWav, wavSeconds } from './wav.js'
 import { saveScore } from './recordings.js'
 
 // Browser only: duration of an audio Blob in seconds, or null.
@@ -90,11 +90,18 @@ export async function scoreRecording(rec, piece, key, deps = {}) {
     toWav = blobToWav, asr = transcribe, chat = chatJSON, referenceSeconds: refSecs = referenceSeconds,
     mode = 'fast',
   } = deps
+  // Our recorder already produces 16 kHz WAV: use it as is. Older recordings
+  // (audio/mp4) still go through decoding.
   let wav, seconds
-  try {
-    ;({ wav, seconds } = await toWav(rec.blob))
-  } catch (e) {
-    throw new ScoringError('decode', e?.message || e?.name || String(e))
+  if (rec.blob?.type === 'audio/wav' && toWav === blobToWav) {
+    wav = rec.blob
+    seconds = (await wavSeconds(rec.blob)) ?? 0
+  } else {
+    try {
+      ;({ wav, seconds } = await toWav(rec.blob))
+    } catch (e) {
+      throw new ScoringError('decode', e?.message || e?.name || String(e))
+    }
   }
   if (!(seconds >= 1)) throw new ScoringError('short', '录音太短')
   const tokens = tokensFor(piece)

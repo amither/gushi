@@ -184,3 +184,19 @@ test('a recording that cannot be decoded is reported as such, with the reason', 
   expect(err.kind).toBe('decode')
   expect(err.message).toBe('EncodingError')
 })
+
+test('a WAV recording made by our recorder is sent without decoding', async () => {
+  const { encodeWav } = await import('../src/lib/wav.js')
+  const samples = new Float32Array(16000 * 2).fill(0.1) // 2 s
+  const wav = new Blob([encodeWav(samples, 16000)], { type: 'audio/wav' })
+  const id = await saveRecording({ date: '2026-12-20', poemId: 'p001', durationSec: 2, blob: wav })
+  let sent
+  const s = await scoreRecording(
+    { id, blob: wav },
+    { subject: 'cn', title: '静夜思', author: '李白', dynasty: '唐', lines: ['床前明月光，', '疑是地上霜。', '举头望明月，', '低头思故乡。'] },
+    'sk',
+    { mode: 'fast', asr: async (_k, w) => { sent = w; return { text: '床前明月光疑是地上霜举头望明月低头思故乡', durationMs: 2000 } }, chat: async () => '{}', referenceSeconds: async () => null },
+  )
+  expect(sent).toBe(wav)
+  expect(s.score).toBeGreaterThan(0)
+})
