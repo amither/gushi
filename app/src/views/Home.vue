@@ -25,7 +25,7 @@ const allIntroduced = computed(() => stats.value.introduced >= poems.length)
     </div>
 
     <div class="card">
-      <p class="muted">第 {{ progress.state.day }} 天 · 已学 {{ stats.introduced }}/{{ stats.total }} 首 · 已背熟 {{ stats.mastered }} 首</p>
+      <p class="muted">第 {{ progress.state.day }} 天 · 已学 {{ stats.introduced }}/{{ stats.total }} 首 · 已掌握 {{ stats.mastered }} 首</p>
       <h2>{{ doneToday && !tasks.length ? '今天读完啦 🎉' : title }}</h2>
       <p v-if="!tasks.length" class="muted">{{ allIntroduced ? '没有要复习的诗了，明天再来。' : '今天没有任务。' }}</p>
       <button v-if="nextTask" class="primary start" @click="router.push({ path: `/read/${nextTask.id}`, query: { drill: 1 } })">

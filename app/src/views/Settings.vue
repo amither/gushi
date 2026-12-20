@@ -33,14 +33,25 @@ async function saveKey() {
   status.value = key.value.trim() ? '密钥已保存' : '密钥已清除，将使用系统语音'
 }
 
+let trialStopped = false
 async function trial() {
+  if (busy.value) { // a second tap stops the trial
+    trialStopped = true
+    speaker.stop()
+    return
+  }
   status.value = ''
+  trialStopped = false
   busy.value = true
   await saveKey()
   const before = status.value
-  await speaker.playLine('床前明月光，疑是地上霜。', 0, () => {})
-  busy.value = false
-  if (status.value === before) status.value = cloudVoice() ? '试听完成' : '没有密钥，刚才用的是系统语音'
+  try {
+    await speaker.playLine('床前明月光，疑是地上霜。', 0, () => {})
+  } finally {
+    busy.value = false
+  }
+  if (status.value !== before) return // an error message was set
+  status.value = trialStopped ? '已停止试听' : cloudVoice() ? '试听完成' : '没有密钥，刚才用的是系统语音'
 }
 
 const checking = ref(false)
@@ -137,7 +148,7 @@ async function clearCache() {
         <p class="muted">读过的诗会存在本机，再读不用联网，也不再花钱。没有密钥或失败时，自动用系统语音。</p>
       </template>
 
-      <button class="primary" :disabled="busy" @click="trial">🔊 试听</button>
+      <button class="primary" @click="trial">{{ busy ? '⏹ 停止' : '🔊 试听' }}</button>
       <p v-if="status" class="status">{{ status }}</p>
     </div>
 

@@ -24,7 +24,7 @@ function open(p) {
 function markFirst() {
   const n = Math.max(0, Math.min(poems.length, Math.floor(Number(upTo.value) || 0)))
   const ids = poems.slice(0, n).map((p) => p.id)
-  if (!n || !confirm(`把前 ${n} 首都标为「已掌握」？之后不会再出现在新诗和复习里。`)) return
+  if (!n || !confirm(`把前 ${n} 首都标为「已掌握」？之后不再当作新诗学，每 15 天复习一次。`)) return
   markMastered(ids, true)
 }
 function markGrade(g) {
@@ -42,7 +42,7 @@ function markGrade(g) {
     </div>
 
     <div v-if="editing" class="card tip">
-      <p>点一首诗，标记孩子已经会背（再点取消）。已掌握的诗不会再安排学习和复习。</p>
+      <p>点一首诗，标记孩子已经会背（再点取消）。已掌握的诗不再当作新诗学，每 15 天复习一次。</p>
       <div class="bulk">
         <span>前</span>
         <input v-model.number="upTo" type="number" min="1" :max="poems.length" inputmode="numeric" />

@@ -31,6 +31,7 @@ onMounted(async () => (list.value = await listRecordings()))
 
 async function play(r) {
   if (playing.value === r.id) return stop()
+  stop() // stop the previous one first: playBlob would leave it hanging
   playing.value = r.id
   await speaker.playBlob(r.blob)
   if (playing.value === r.id) playing.value = null
