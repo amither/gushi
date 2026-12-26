@@ -188,6 +188,7 @@ async function finish() {
 }
 
 const speaker = createSpeaker({
+  engine: () => settings.engine,
   cloud: () => cloudVoice(),
   rate: () => settings.rate,
   onError: (e) => (notice.value = ttsMessage(e)),

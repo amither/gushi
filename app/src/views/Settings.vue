@@ -16,6 +16,7 @@ const stats = ref({ count: 0, bytes: 0 })
 const busy = ref(false)
 
 const speaker = createSpeaker({
+  engine: () => settings.engine,
   cloud: () => cloudVoice(),
   rate: () => settings.rate,
   onError: (e) => (status.value = ttsMessage(e)),
@@ -30,7 +31,7 @@ const mb = (n) => (n / 1024 / 1024).toFixed(1)
 
 async function saveKey() {
   await saveSettings({ dsKey: key.value.trim() })
-  status.value = key.value.trim() ? '密钥已保存' : '密钥已清除，将使用系统语音'
+  status.value = key.value.trim() ? '密钥已保存' : '密钥已清除'
 }
 
 let trialStopped = false
@@ -51,7 +52,7 @@ async function trial() {
     busy.value = false
   }
   if (status.value !== before) return // an error message was set
-  status.value = trialStopped ? '已停止试听' : cloudVoice() ? '试听完成' : '没有密钥，刚才用的是系统语音'
+  status.value = trialStopped ? '已停止试听' : settings.engine === 'system' ? '试听完成（系统语音）' : '试听完成'
 }
 
 const checking = ref(false)
@@ -145,7 +146,7 @@ async function clearCache() {
         </div>
         <label class="check"><input type="checkbox" :checked="settings.autoScore" @change="saveSettings({ autoScore: $event.target.checked })" />
           录音后自动打分（用同一个密钥）</label>
-        <p class="muted">读过的诗会存在本机，再读不用联网，也不再花钱。没有密钥或失败时，自动用系统语音。</p>
+        <p class="muted">读过的诗会存在本机，再读不用联网，也不再花钱。需要密钥；没有密钥或失败时不会改用系统语音。</p>
       </template>
 
       <button class="primary" @click="trial">{{ busy ? '⏹ 停止' : '🔊 试听' }}</button>

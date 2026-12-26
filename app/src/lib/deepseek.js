@@ -50,13 +50,18 @@ export async function synthesize(key, text, voice = 'stella', { fetchImpl = glob
 
 export function ttsMessage(err) {
   const why = {
+    nokey: '还没有填密钥',
     auth: '密钥不对',
     balance: '账户余额不足',
     timeout: '网络太慢',
     network: '网络连不上',
+    blocked: '浏览器不允许播放',
+    error: '声音播放失败',
   }[err?.kind] ?? '服务出错'
-  const fix = err?.kind === 'auth' ? '请家长在设置里检查密钥。' : err?.kind === 'balance' ? '请家长充值。' : ''
-  return `DeepSeek 朗读失败：${why}，这次用系统语音朗读。${fix}`
+  const fix = err?.kind === 'nokey' ? '请家长在设置里填密钥，或选择系统语音。'
+    : err?.kind === 'auth' ? '请家长在设置里检查密钥。'
+    : err?.kind === 'balance' ? '请家长充值。' : ''
+  return `DeepSeek 朗读失败：${why}，这次没有改用系统语音。${fix}`
 }
 
 async function call(url, init, { fetchImpl = globalThis.fetch, timeoutMs, as = 'json' }) {

@@ -29,7 +29,7 @@ export function fetchLines(items, cloud, { alive = () => true, onError, speech =
       try {
         resolve(await speech(cloud.key, cloud.voice, it.text))
       } catch (e) {
-        resolve(null) // this line falls back to the system voice
+        resolve(null) // this line failed; playItems ends the reading
         if (!reported) {
           reported = true
           onError?.(e)
@@ -45,13 +45,15 @@ export function fetchLines(items, cloud, { alive = () => true, onError, speech =
 const CLOUD_SPEED = [0.8, 1]
 const SYSTEM_RATE = [0.6, 0.85]
 
-// Reads poems with the DeepSeek voice when opts.cloud() gives a key, else (or
-// for a line it could not get) with the system voice.
+// Reads poems with the DeepSeek voice when the settings engine is deepseek,
+// else with the system voice. Once DeepSeek is chosen, a line that fails is
+// not read with the system voice: the reading ends and reports why.
 //
 // iOS only lets a media element or speechSynthesis start from a tap, and stays
 // silent for a sound started after an await unless something played in the tap.
-// So there is one persistent Audio element, and play() primes both engines
-// synchronously before it waits for anything.
+// So there is one persistent Audio element, and play() primes the engine it
+// will use synchronously before it waits for anything.
+// opts.engine(): 'deepseek' | 'system'; without it, a cloud voice implies deepseek.
 // opts.cloud(): { key, voice } | null; opts.rate(): 0 slow | 1 normal;
 // opts.onError(err): once per reading when synthesis fails.
 export function createSpeaker(opts = {}) {
@@ -60,6 +62,8 @@ export function createSpeaker(opts = {}) {
   let token = 0
   let finish = null
   let silentUrl = null
+
+  const useCloud = () => (opts.engine ? opts.engine() === 'deepseek' : !!opts.cloud?.())
 
   function stop() {
     token++
@@ -77,7 +81,7 @@ export function createSpeaker(opts = {}) {
   }
 
   function prime() {
-    if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
+    if (!useCloud() && synth && typeof SpeechSynthesisUtterance !== 'undefined') {
       const u = new SpeechSynthesisUtterance(' ')
       u.volume = 0
       synth.speak(u)
@@ -129,18 +133,31 @@ export function createSpeaker(opts = {}) {
   }
 
   async function playItems(items, onItem, my) {
-    const cloud = opts.cloud?.()
-    const blobs = cloud
+    const cloudOn = useCloud()
+    const cloud = cloudOn ? opts.cloud?.() : null
+    if (cloudOn && !cloud?.key) {
+      opts.onError?.({ kind: 'nokey' })
+      return true
+    }
+    const blobs = cloudOn
       ? fetchLines(items, cloud, { alive: () => my === token, onError: opts.onError })
       : []
     for (let i = 0; i < items.length; i++) {
       if (my !== token) return false
       onItem(items[i].line)
-      const blob = cloud ? await blobs[i] : null
+      if (!cloudOn) {
+        await speak(items[i].text)
+        continue
+      }
+      const blob = await blobs[i]
       if (my !== token) return false
-      const r = blob ? await playBlob(blob) : 'none'
+      if (!blob) return true // synthesis failed; fetchLines already reported it
+      const r = await playBlob(blob)
       if (my !== token) return false
-      if (r === 'none' || r === 'blocked' || r === 'error') await speak(items[i].text)
+      if (r === 'ended') continue
+      if (r === 'stopped') return false
+      opts.onError?.({ kind: r }) // 'blocked' or 'error'
+      return true
     }
     return my === token
   }
@@ -167,6 +184,7 @@ export function createSpeaker(opts = {}) {
 
   // Fetches a poem's audio ahead of the tap so the first line starts quickly.
   function warm(poem) {
+    if (!useCloud()) return
     const cloud = opts.cloud?.()
     if (cloud) fetchLines(readingPlan(poem), cloud, { onError: opts.onError })
   }

@@ -42,8 +42,10 @@ test('a request that cannot connect is a network error', async () => {
   expect(err.kind).toBe('network')
 })
 
-test('ttsMessage tells the parent why the cloud voice fell back', () => {
+test('ttsMessage tells the parent why the cloud voice failed and that it did not fall back', () => {
   expect(ttsMessage({ kind: 'auth' })).toContain('密钥不对')
   expect(ttsMessage({ kind: 'balance' })).toContain('充值')
+  expect(ttsMessage({ kind: 'nokey' })).toContain('密钥')
   expect(ttsMessage(new Error('x'))).toContain('服务出错')
+  expect(ttsMessage({ kind: 'network' })).toContain('没有改用系统语音')
 })
